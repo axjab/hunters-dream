@@ -210,3 +210,7 @@ The owner defines `core` as the universal metapackage. Dream now owns the shared
 ### Workshop manual installation and network boundary (2026-11-28)
 
 Owner requested manual installation to observe agent behavior. Workshop no longer installs Claude Code or OpenCode, injects agent configuration or deploys skills. Generic development tools and skill source documents remain. The Compose example now requires an externally created dedicated bridge, host-side firewall rules, no-new-privileges and no Linux capabilities. See [Workshop network setup](WORKSHOP-NETWORK.md). Actual builds, live packet filtering, persistent home behavior and compatibility with manually installed agents remain untested.
+
+### Diagnostics before hardening (2026-11-28)
+
+Owner deferred hardening and confirmed manual agent installation. Reverted the dedicated network, nftables file, custom DNS, capability drop and no-new-privileges from the Compose example. Added read-only doctor scripts for inner and outer inspection and an explicit single-endpoint Tailnet TCP test. No host configuration is changed by the scripts. Earlier hardening proposal is superseded; do not apply it yet. Live Docker tests remain pending.

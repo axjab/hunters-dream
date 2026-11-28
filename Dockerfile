@@ -79,12 +79,14 @@ FROM dream AS workshop
 USER root
 ENV DREAM_VARIANT=workshop
 COPY versions/workshop /usr/share/workshop/version
+COPY rootfs/workshop/ /
 RUN set -eu; \
     apt-get update; \
     apt-get install -y --no-install-recommends \
         build-essential pkg-config python3 python3-venv python3-pip golang-go \
         shellcheck unzip bubblewrap socat; \
     rm -rf /var/lib/apt/lists/*; \
+    chmod 0755 /usr/local/bin/workshop-doctor; \
     chmod 0444 /usr/share/workshop/version; \
     find /home/a -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +; \
     install -d -o a -g a /workspace

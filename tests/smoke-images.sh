@@ -36,6 +36,8 @@ main() {
         test ! -e /etc/claude-code
         test ! -e /etc/opencode
         test ! -e /opt/workshop
+        command -v workshop-doctor
+        workshop-doctor --help
         go version
         python3 --version
         if command -v outpost-kindling-status; then exit 1; fi
