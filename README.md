@@ -1,6 +1,14 @@
 # Hunter's Dream
 
-A family of terminal-first Debian 13 container images. One source repository; a common foundation and independent variants.
+> *The Hunter's Dream is your character's home base, where items are purchased, leveling up is conducted, and weapons are fortified and repaired. Your character can be transported back to the Hunter's Dream by speaking with Gatekeeper Messengers in the field.*
+>
+> — Bloodborne, [Hunter's Dream in-game description](https://bloodborne.fandom.com/wiki/Hunter%27s_Dream)
+
+Hunter's Dream is a home base for portable, terminal-first computing: a family of Debian container images that provide familiar tools for administration, development and AI-assisted work, wherever they are deployed.
+
+The name reflects the role of the Dream in Bloodborne: a place to prepare, maintain equipment and return between expeditions. In this project, Dream provides the common environment, Outpost extends it for connected operations, and Workshop equips it for building and experimentation.
+
+One repository, one shared foundation, independent environments.
 
 | Image | Purpose | Status |
 | --- | --- | --- |
