@@ -11,7 +11,7 @@ main() {
     command -v docker >/dev/null || { printf 'Docker is required.\n' >&2; return 1; }
     docker build --target "$image" \
         --label "org.opencontainers.image.version=$version" \
-        --label "org.opencontainers.image.source=https://github.com/axjab/outpost" \
+        --label "org.opencontainers.image.source=https://github.com/axjab/hunters-dream" \
         -t "ghcr.io/axjab/$image:$version" -t "ghcr.io/axjab/$image:latest" "$ROOT"
 }
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then main "$@"; fi

@@ -16,7 +16,7 @@ One repository, one shared foundation, independent environments.
 | `ghcr.io/axjab/outpost` | Managed, interconnected node | WIP; proposed 0.2.5 |
 | `ghcr.io/axjab/workshop` | Development and interactive AI agents | Proposed 0.1.0 |
 
-Dream is the parent build stage of both variants; Workshop does not inherit Outpost. The repository currently remains `axjab/outpost` until its owner renames it. No packages are published by this PR.
+Dream is the parent build stage of both variants; Workshop does not inherit Outpost. The project source is maintained in [`axjab/hunters-dream`](https://github.com/axjab/hunters-dream). No packages are published by this PR.
 
 ## Build and use
 
