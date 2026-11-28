@@ -14,16 +14,20 @@ main() {
             test -r "/usr/share/$DREAM_VARIANT/version"
             command -v hx
             command -v git
+            command -v ssh
+            test "$(dpkg-query -W -f="\${db:Status-Status}" core)" = installed
+            node --version
+            npm --version
         '
     done
     docker run --rm --network none "ghcr.io/axjab/dream:$(< "$ROOT/versions/dream")" bash -ec '
+        if sudo -n -l >/dev/null 2>&1; then exit 1; fi
         if command -v claude; then exit 1; fi
         if command -v opencode; then exit 1; fi
         if command -v outpost-kindling-status; then exit 1; fi
     '
     docker run --rm --network none "ghcr.io/axjab/outpost:$(< "$ROOT/versions/outpost")" bash -ec '
         command -v outpost-kindling-status
-        node --version
         if command -v claude; then exit 1; fi
     '
     docker run --rm --network none "ghcr.io/axjab/workshop:$(< "$ROOT/versions/workshop")" bash -ec '
@@ -31,7 +35,6 @@ main() {
         opencode --version
         go version
         python3 --version
-        node --version
         if command -v outpost-kindling-status; then exit 1; fi
         if sudo -n -l >/dev/null 2>&1; then exit 1; fi
         for skill in bash-engineering repository-review; do

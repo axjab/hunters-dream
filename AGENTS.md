@@ -3,6 +3,7 @@
 Read [architecture](docs/ARCHITECTURE.md), [journal](docs/JOURNAL.md) and relevant source before changing anything. For Bash, read [Bash engineering skill](docs/bash-engineering-SKILL.md).
 
 - Maintain one repository and one Dockerfile with sibling targets derived from Dream. Add a variant only for a distinct software responsibility.
+- Install universal `core`, shared APT configuration, Node/npm and common dependencies in Dream only. Add specialized `core-*` metapackages to the appropriate target only when required.
 - Keep Dream neutral; keep node-specific trust, enrollment and kindling in Outpost, and agent tools in Workshop.
 - No new lifecycle CLI, service supervisor, host administration bridge or speculative framework. Keep Docker/Kiri lifecycle operations external.
 - Preserve existing user interfaces and original branches; use a focused PR when asked. Never merge or publish without explicit approval.

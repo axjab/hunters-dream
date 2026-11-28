@@ -12,11 +12,11 @@ One repository, one shared foundation, independent environments.
 
 | Image | Purpose | Status |
 | --- | --- | --- |
-| `ghcr.io/axjab/dream` | Lean shared userspace | Proposed 0.1.0 |
+| `ghcr.io/axjab/dream` | Universal Debian userspace, core, Node/npm | Proposed 0.1.0 |
 | `ghcr.io/axjab/outpost` | Managed, interconnected node | WIP; proposed 0.2.5 |
 | `ghcr.io/axjab/workshop` | Development and interactive AI agents | Proposed 0.1.0 |
 
-Dream is the parent build stage of both variants; Workshop does not inherit Outpost. The project source is maintained in [`axjab/hunters-dream`](https://github.com/axjab/hunters-dream). No packages are published by this PR.
+Dream contains the universal `core` metapackage, shared APT configuration, Node.js and npm, and common shell utilities. Both variants inherit it directly. Outpost adds administrative tools; Workshop adds development tools and agents. Optional `core-sec`, `core-dev`, `core-osv` and other specialized metapackages can be added to the relevant image when needed. The project source is maintained in [`axjab/hunters-dream`](https://github.com/axjab/hunters-dream). No packages are published by this PR.
 
 ## Build and use
 

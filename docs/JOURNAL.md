@@ -202,3 +202,7 @@ Never claim tests passed without actual results. Keep machine secrets and enroll
 ## Hunter's Dream consolidation (2026-11-28)
 
 See [architecture decisions](ARCHITECTURE.md) and the integration pull request. Dream is the shared foundation; Outpost and Workshop inherit it independently. The previous project decisions above are historical when they conflict with the current architecture. Docker builds, package audits and provider login are pending real validation.
+
+### Final dependency decision (2026-11-28)
+
+The owner defines `core` as the universal metapackage. Dream now owns the shared APT bootstrap, core, Node/npm and SSH client. Outpost and Workshop inherit these dependencies without a duplicate install. Specialized core-* packages are deferred; nb remains Outpost-only. Temporary bootstrap sudo rules are removed before the shared image is committed. Docker build and core dependency/privilege audits remain pending; the smoke tests now assert that all three images contain core and Node/npm.

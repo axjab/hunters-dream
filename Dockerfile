@@ -5,13 +5,32 @@ FROM node:26-slim AS node
 FROM debian:trixie-slim AS dream
 ENV EDITOR=hx VISUAL=hx DREAM_VARIANT=dream
 
-# Explicit common packages: avoid importing the opaque core dependency closure.
+# Bootstrap the universal APT repository and core exactly once.
+# The temporary sudo rules exist only during this build step.
 RUN set -eu; \
+    export DEBIAN_FRONTEND=noninteractive; \
     apt-get update; \
-    apt-get install -y --no-install-recommends \
-        ca-certificates curl git jq ripgrep less bash-completion hx fastfetch sudo; \
-    rm -rf /var/lib/apt/lists/*; \
-    useradd --create-home --user-group --shell /bin/bash a
+    apt-get install -y --no-install-recommends ca-certificates curl sudo; \
+    useradd --create-home --user-group --shell /bin/bash a; \
+    printf '%s\n' 'a ALL=(root) NOPASSWD: /usr/bin/apt, /usr/bin/apt-get' > /etc/sudoers.d/outpost-apt; \
+    chmod 0440 /etc/sudoers.d/outpost-apt; \
+    installer=$(mktemp); \
+    curl -q --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+        --connect-timeout 10 --max-time 60 --output "$installer" https://apt.alj.cx/install; \
+    printf '%s  %s\n' '87b6108f3f8ff8d385213fecfe1c4fbb1c3632aa0699f489d5a1a7573f53de6e' "$installer" | sha256sum -c -; \
+    chmod 0644 "$installer"; \
+    printf '%s\n' 'a ALL=(root) NOPASSWD: /usr/bin/flock -w 30 /run/pkg-cli-install.lock /bin/sh -s -- /tmp/pkg-cli-bootstrap.*' > /etc/sudoers.d/outpost-bootstrap; \
+    chmod 0440 /etc/sudoers.d/outpost-bootstrap; \
+    visudo -cf /etc/sudoers; \
+    runuser -u a -- /bin/sh "$installer"; \
+    rm -f "$installer" /etc/sudoers.d/outpost-bootstrap /etc/sudoers.d/outpost-apt /run/pkg-cli-install.lock; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends core git jq ripgrep less bash-completion fastfetch openssh-client; \
+    command -v hx; \
+    rm -rf /var/lib/apt/lists/*
+
+# Node and npm are shared by all three images.
+COPY --from=node /usr/local/ /usr/local/
 
 COPY rootfs/dream/ /
 COPY versions/dream /usr/share/dream/version
@@ -33,7 +52,6 @@ CMD ["/bin/bash", "--login"]
 FROM dream AS outpost
 USER root
 ENV DREAM_VARIANT=outpost SUDO_EDITOR=hx
-COPY --from=node /usr/local/ /usr/local/
 COPY rootfs/outpost/ /
 COPY versions/outpost /usr/share/outpost/version
 COPY dep/nb.sh /tmp/nb-install.sh
@@ -45,22 +63,11 @@ RUN set -eu; \
     ln -s /usr/local/bin/dream-entrypoint /usr/local/bin/outpost-entrypoint; \
     ln -s /etc/dream/skel /etc/outpost/skel; \
     export DEBIAN_FRONTEND=noninteractive; \
-    apt-get update; \
     printf '%s\n' 'a ALL=(root) NOPASSWD: /usr/bin/apt, /usr/bin/apt-get' > /etc/sudoers.d/outpost-apt; \
     chmod 0440 /etc/sudoers.d/outpost-apt; \
     printf '%s\n' 'a ALL=(root) NOPASSWD: sudoedit' > /etc/sudoers.d/outpost-edit; \
     chmod 0440 /etc/sudoers.d/outpost-edit; \
-    installer=$(mktemp); \
-    curl -q --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
-        --connect-timeout 10 --max-time 60 --output "$installer" https://apt.alj.cx/install; \
-    printf '%s  %s\n' '87b6108f3f8ff8d385213fecfe1c4fbb1c3632aa0699f489d5a1a7573f53de6e' "$installer" | sha256sum -c -; \
-    chmod 0644 "$installer"; \
-    printf '%s\n' 'a ALL=(root) NOPASSWD: /usr/bin/flock -w 30 /run/pkg-cli-install.lock /bin/sh -s -- /tmp/pkg-cli-bootstrap.*' > /etc/sudoers.d/outpost-bootstrap; \
-    chmod 0440 /etc/sudoers.d/outpost-bootstrap; \
     visudo -cf /etc/sudoers; \
-    runuser -u a -- /bin/sh "$installer"; \
-    rm -f "$installer" /etc/sudoers.d/outpost-bootstrap /run/pkg-cli-install.lock; \
-    apt-get install -y --no-install-recommends core; \
     /bin/sh /tmp/nb-install.sh; \
     rm -f /tmp/nb-install.sh; \
     rm -rf /var/lib/apt/lists/*; \
@@ -71,7 +78,6 @@ USER a
 FROM dream AS workshop
 USER root
 ENV DREAM_VARIANT=workshop DISABLE_UPDATES=1
-COPY --from=node /usr/local/ /usr/local/
 COPY versions/workshop /usr/share/workshop/version
 COPY rootfs/workshop/ /
 COPY docs/bash-engineering-SKILL.md /usr/local/share/workshop/skills/bash-engineering/SKILL.md
@@ -81,7 +87,7 @@ RUN set -eu; \
     apt-get update; \
     apt-get install -y --no-install-recommends \
         build-essential pkg-config python3 python3-venv python3-pip golang-go \
-        openssh-client shellcheck unzip bubblewrap socat; \
+        shellcheck unzip bubblewrap socat; \
     rm -rf /var/lib/apt/lists/*; \
     install -d -o a -g a /opt/workshop; \
     case "$(npm --version)" in 12.*) \
