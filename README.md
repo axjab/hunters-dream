@@ -1,22 +1,16 @@
 # Hunter's Dream
 
-> *The Hunter's Dream is your character's home base, where items are purchased, leveling up is conducted, and weapons are fortified and repaired. Your character can be transported back to the Hunter's Dream by speaking with Gatekeeper Messengers in the field.*
->
-> — Bloodborne, [Hunter's Dream in-game description](https://bloodborne.fandom.com/wiki/Hunter%27s_Dream)
+Hunter's Dream is a collection of Debian-based container images for remote administration, software development and working with AI agents.
 
-Hunter's Dream is a home base for portable, terminal-first computing: a family of Debian container images that provide familiar tools for administration, development and AI-assisted work, wherever they are deployed.
+Dream is the base image. It contains the universal `core` package, Node.js, npm and the common configuration inherited by all other images. Outpost extends Dream for communication with other hosts and remote administration. Workshop extends Dream with development tools, AI agents and skills.
 
-The name reflects the role of the Dream in Bloodborne: a place to prepare, maintain equipment and return between expeditions. In this project, Dream provides the common environment, Outpost extends it for connected operations, and Workshop equips it for building and experimentation.
-
-One repository, one shared foundation, independent environments.
+All images are maintained in the same repository. Additional images and specialized packages such as `core-sec`, `core-dev` and `core-osv` can be added as needed.
 
 | Image | Purpose | Status |
 | --- | --- | --- |
-| `ghcr.io/axjab/dream` | Universal Debian userspace, core, Node/npm | Proposed 0.1.0 |
-| `ghcr.io/axjab/outpost` | Managed, interconnected node | WIP; proposed 0.2.5 |
-| `ghcr.io/axjab/workshop` | Development and interactive AI agents | Proposed 0.1.0 |
-
-Dream contains the universal `core` metapackage, shared APT configuration, Node.js and npm, and common shell utilities. Both variants inherit it directly. Outpost adds administrative tools; Workshop adds development tools and agents. Optional `core-sec`, `core-dev`, `core-osv` and other specialized metapackages can be added to the relevant image when needed. The project source is maintained in [`axjab/hunters-dream`](https://github.com/axjab/hunters-dream). No packages are published by this PR.
+| `ghcr.io/axjab/dream` | Common base image | Proposed 0.1.0 |
+| `ghcr.io/axjab/outpost` | Remote administration and inter-host communication | WIP; proposed 0.2.5 |
+| `ghcr.io/axjab/workshop` | Development and AI agents | Proposed 0.1.0 |
 
 ## Build and use
 
