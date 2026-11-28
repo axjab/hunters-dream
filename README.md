@@ -1,77 +1,46 @@
-# Outpost
+# Hunter's Dream
 
-Outpost gives you a personal Debian 13 environment running inside a Docker container.
+A family of terminal-first Debian 13 container images. One source repository; a common foundation and independent variants.
 
-It lets you bring your own Debian userspace to a machine without installing Debian on the host operating system. Even on a Windows machine, Docker provides the runtime needed to launch your own Outpost.
+| Image | Purpose | Status |
+| --- | --- | --- |
+| `ghcr.io/axjab/dream` | Lean shared userspace | Proposed 0.1.0 |
+| `ghcr.io/axjab/outpost` | Managed, interconnected node | WIP; proposed 0.2.5 |
+| `ghcr.io/axjab/workshop` | Development and interactive AI agents | Proposed 0.1.0 |
 
-## What you get
+Dream is the parent build stage of both variants; Workshop does not inherit Outpost. The repository currently remains `axjab/outpost` until its owner renames it. No packages are published by this PR.
 
-- Debian 13 (Trixie), based on the slim image.
-- A dedicated user named `a`, with Bash as the default shell.
-- `sudo` access for package management.
-- Your `core` package and its tools.
-- `nb` for notes and `hx` (Helix) as the editor.
-- A published image available through GitHub Container Registry.
-- A Compose configuration to start and manage the container.
-- A persistent home directory mounted at `./vol/home`.
-
-## Start Outpost
-
-With Docker and Docker Compose installed, run:
+## Build and use
 
 ```bash
-docker compose up -d
+./do/build dream
+./do/build outpost
+./do/build workshop
 ```
 
-Open a shell inside your Debian environment:
+Omitting the image argument preserves the existing Outpost default. Direct `docker build .` also defaults to Outpost. Build targets inherit the same Dream stage directly; no registry pull of Dream is needed. Publish an image only after its tests and release audit:
 
 ```bash
-docker compose exec outpost bash
+./do/push workshop
 ```
 
-Update the system from inside the container:
+Use the existing Outpost Compose deployment, or copy `compose/workshop.yaml` to your chosen service directory (e.g. `/svc/workshop/compose.yaml`). The Workshop example mounts a dedicated named home and a dedicated local workspace; create the workspace and make it writable by the container UID/GID before starting.
 
 ```bash
-sudo apt update
-sudo apt upgrade
+docker compose -f compose/workshop.yaml up -d
+docker compose -f compose/workshop.yaml exec workshop bash
 ```
 
-## Build and publish
+Inside Workshop, use `opencode` or `claude` and authenticate interactively. Do not mount your real host home or credentials. The example is not a network-isolation policy; enforce access restrictions at the outer host before exposing sensitive services.
 
-Build a versioned image:
+## Validation
 
 ```bash
-./do/build
+bash tests/test-outpost-entrypoint.sh
+bash tests/test-kindling-status.sh
+bash tests/smoke-images.sh
 ```
 
-Authenticate with GitHub Container Registry, then publish:
+The final command builds and runs all three local images. It does not push, enroll, or authenticate.
 
-```bash
-echo "$GHCR_TOKEN" | sudo docker login ghcr.io -u axjab --password-stdin
-./do/push
-```
-
-The version is read from the repository's `VERSION` file. Update that file to change the release version. The image is published as:
-
-```text
-ghcr.io/axjab/outpost:latest
-ghcr.io/axjab/outpost:0.0.0
-```
-
-## Where this is going
-
-The goal is to make deploying an Outpost on a foreign machine as simple as running one command:
-
-```bash
-curl -fsSL https://... | bash
-```
-
-That command will eventually handle installation, configuration, and deployment automatically.
-
-For now, Docker and Compose provide the working foundation. The automated installer is a future step.
-
-## Important
-
-Outpost is a container, not a full virtual machine. It uses the Linux kernel provided by its container runtime.
-
-The Compose setup persists `/home/a` on the host. It does not automatically preserve every system-level change when a container is replaced.
+See [architecture and decisions](docs/ARCHITECTURE.md), [home and shell behavior](docs/HOME-SHELL.md), [nomenclature](docs/NOMENCLATURE.md) and [journal](docs/JOURNAL.md).
