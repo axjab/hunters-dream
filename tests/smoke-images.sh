@@ -31,16 +31,15 @@ main() {
         if command -v claude; then exit 1; fi
     '
     docker run --rm --network none "ghcr.io/axjab/workshop:$(< "$ROOT/versions/workshop")" bash -ec '
-        claude --version
-        opencode --version
+        if command -v claude; then exit 1; fi
+        if command -v opencode; then exit 1; fi
+        test ! -e /etc/claude-code
+        test ! -e /etc/opencode
+        test ! -e /opt/workshop
         go version
         python3 --version
         if command -v outpost-kindling-status; then exit 1; fi
         if sudo -n -l >/dev/null 2>&1; then exit 1; fi
-        for skill in bash-engineering repository-review; do
-            test -r "/etc/claude-code/.claude/skills/$skill/SKILL.md"
-            test -r "/etc/opencode/skills/$skill/SKILL.md"
-        done
     '
 }
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then main "$@"; fi

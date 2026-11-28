@@ -74,39 +74,18 @@ RUN set -eu; \
     find /home/a -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
 USER a
 
-# Workshop: agent and development tooling; no inherited Outpost trust policies.
+# Workshop: development environment; agents are installed manually at runtime.
 FROM dream AS workshop
 USER root
-ENV DREAM_VARIANT=workshop DISABLE_UPDATES=1
+ENV DREAM_VARIANT=workshop
 COPY versions/workshop /usr/share/workshop/version
-COPY rootfs/workshop/ /
-COPY docs/bash-engineering-SKILL.md /usr/local/share/workshop/skills/bash-engineering/SKILL.md
-COPY skills/repository-review/SKILL.md /usr/local/share/workshop/skills/repository-review/SKILL.md
-COPY dep/workshop-agents.txt /tmp/workshop-agents.txt
 RUN set -eu; \
     apt-get update; \
     apt-get install -y --no-install-recommends \
         build-essential pkg-config python3 python3-venv python3-pip golang-go \
         shellcheck unzip bubblewrap socat; \
     rm -rf /var/lib/apt/lists/*; \
-    install -d -o a -g a /opt/workshop; \
-    case "$(npm --version)" in 12.*) \
-        runuser -u a -- env HOME=/home/a npm config set 'allow-scripts=@anthropic-ai/claude-code,@opencode/cli' --location=user ;; \
-    esac; \
-    xargs -r runuser -u a -- env HOME=/home/a npm install --global --prefix /opt/workshop --include=optional < /tmp/workshop-agents.txt; \
-    chown -R root:root /opt/workshop; \
-    chmod -R go-w /opt/workshop; \
-    ln -s /opt/workshop/bin/claude /usr/local/bin/claude; \
-    ln -s /opt/workshop/bin/opencode /usr/local/bin/opencode; \
-    runuser -u a -- env HOME=/home/a claude --version; \
-    runuser -u a -- env HOME=/home/a opencode --version; \
     chmod 0444 /usr/share/workshop/version; \
-    for skill in bash-engineering repository-review; do \
-        install -d /etc/claude-code/.claude/skills /etc/opencode/skills; \
-        ln -s "/usr/local/share/workshop/skills/$skill" "/etc/claude-code/.claude/skills/$skill"; \
-        ln -s "/usr/local/share/workshop/skills/$skill" "/etc/opencode/skills/$skill"; \
-    done; \
-    rm -f /tmp/workshop-agents.txt; \
     find /home/a -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +; \
     install -d -o a -g a /workspace
 USER a

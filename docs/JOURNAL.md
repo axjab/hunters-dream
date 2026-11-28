@@ -206,3 +206,7 @@ See [architecture decisions](ARCHITECTURE.md) and the integration pull request. 
 ### Final dependency decision (2026-11-28)
 
 The owner defines `core` as the universal metapackage. Dream now owns the shared APT bootstrap, core, Node/npm and SSH client. Outpost and Workshop inherit these dependencies without a duplicate install. Specialized core-* packages are deferred; nb remains Outpost-only. Temporary bootstrap sudo rules are removed before the shared image is committed. Docker build and core dependency/privilege audits remain pending; the smoke tests now assert that all three images contain core and Node/npm.
+
+### Workshop manual installation and network boundary (2026-11-28)
+
+Owner requested manual installation to observe agent behavior. Workshop no longer installs Claude Code or OpenCode, injects agent configuration or deploys skills. Generic development tools and skill source documents remain. The Compose example now requires an externally created dedicated bridge, host-side firewall rules, no-new-privileges and no Linux capabilities. See [Workshop network setup](WORKSHOP-NETWORK.md). Actual builds, live packet filtering, persistent home behavior and compatibility with manually installed agents remain untested.

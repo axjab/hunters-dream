@@ -3,6 +3,17 @@ services:
     image: ghcr.io/axjab/workshop:0.1.0
     container_name: workshop
     hostname: workshop
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    dns:
+      - 1.1.1.1
+      - 9.9.9.9
+    dns_search:
+      - "."
+    networks:
+      - egress
     volumes:
       - home:/home/a
       - ./workspace:/workspace
@@ -11,3 +22,10 @@ services:
 
 volumes:
   home:
+
+# Provision the host firewall and this dedicated bridge BEFORE deployment.
+# See docs/WORKSHOP-NETWORK.md. Compose must not create an unfiltered bridge.
+networks:
+  egress:
+    external: true
+    name: workshop-egress

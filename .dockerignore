@@ -7,9 +7,3 @@
 !versions/**
 !dep/
 !dep/nb.sh
-!dep/workshop-agents.txt
-!docs/
-!docs/bash-engineering-SKILL.md
-!skills/
-!skills/repository-review/
-!skills/repository-review/SKILL.md

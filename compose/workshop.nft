@@ -1,0 +1,17 @@
+# Load on the outer Linux host before creating the Workshop bridge.
+# Replace only our own table; do not flush Docker/Tailscale/host rules.
+table inet workshop_guard
+flush table inet workshop_guard
+table inet workshop_guard {
+    chain input {
+        type filter hook input priority -10; policy accept;
+        iifname "br-workshop" counter drop
+    }
+    chain forward {
+        type filter hook forward priority -10; policy accept;
+        iifname "br-workshop" oifname "tailscale0" counter drop
+        iifname "br-workshop" meta nfproto ipv6 counter drop
+        iifname "br-workshop" ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.0.0.0/24, 192.168.0.0/16, 198.18.0.0/15, 224.0.0.0/4, 240.0.0.0/4 } counter drop
+        oifname "br-workshop" ct state != { established, related } counter drop
+    }
+}

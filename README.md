@@ -2,7 +2,7 @@
 
 Hunter's Dream is a collection of Debian-based container images for remote administration, software development and working with AI agents.
 
-Dream is the base image. It contains the universal `core` package, Node.js, npm and the common configuration inherited by all other images. Outpost extends Dream for communication with other hosts and remote administration. Workshop extends Dream with development tools, AI agents and skills.
+Dream is the base image. It contains the universal `core` package, Node.js, npm and the common configuration inherited by all other images. Outpost extends Dream for communication with other hosts and remote administration. Workshop extends Dream with development tools for working with AI agents, which are installed manually.
 
 All images are maintained in the same repository. Additional images and specialized packages such as `core-sec`, `core-dev` and `core-osv` can be added as needed.
 
@@ -20,20 +20,20 @@ All images are maintained in the same repository. Additional images and speciali
 ./do/build workshop
 ```
 
-Omitting the image argument preserves the existing Outpost default. Direct `docker build .` also defaults to Outpost. Build targets inherit the same Dream stage directly; no registry pull of Dream is needed. Publish an image only after its tests, release audit and license/redistribution review (especially Claude Code in Workshop):
+Omitting the image argument preserves the existing Outpost default. Direct `docker build .` also defaults to Outpost. Build targets inherit the same Dream stage directly; no registry pull of Dream is needed. Publish an image only after its tests, release audit and applicable license review:
 
 ```bash
 ./do/push workshop
 ```
 
-Use the existing Outpost Compose deployment, or copy `compose/workshop.yaml` to your chosen service directory (e.g. `/svc/workshop/compose.yaml`). The Workshop example mounts a dedicated named home and a dedicated local workspace; create the workspace and make it writable by the container UID/GID before starting.
+Use the existing Outpost Compose deployment, or copy `compose/workshop.yaml` to your chosen service directory (e.g. `/svc/workshop/compose.yaml`). The Workshop example mounts a dedicated named home and a dedicated local workspace. Create the workspace and make it writable by the container UID/GID. Before starting, follow [Workshop network setup](docs/WORKSHOP-NETWORK.md) to configure the outer host firewall and dedicated bridge.
 
 ```bash
 docker compose -f compose/workshop.yaml up -d
 docker compose -f compose/workshop.yaml exec workshop bash
 ```
 
-Inside Workshop, use `opencode` or `claude` and authenticate interactively. Do not mount your real host home or credentials. The example is not a network-isolation policy; enforce access restrictions at the outer host before exposing sensitive services.
+Claude Code and OpenCode are not preinstalled. Install and configure them manually as user a during experiments. Do not mount your real host home or credentials. A home volume from an older deployment may still contain manually installed agents or credentials; use a fresh volume if a clean experiment is required.
 
 ## Validation
 
