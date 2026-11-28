@@ -1,18 +1,62 @@
 # Hunter's Dream
 
-Hunter's Dream is a collection of Debian-based container images for remote administration, software development and working with AI agents.
+A familiar Debian 13 environment on any host with a compatible container runtime.
 
-Dream is the base image. It contains the universal `core` package, Node.js, npm and the common configuration inherited by all other images. Outpost extends Dream for communication with other hosts and remote administration. Workshop extends Dream with development tools for working with AI agents, which are installed manually.
+| Image | Purpose |
+| --- | --- |
+| Dream | Common base: core, shell tools, SSH, Node.js and npm |
+| Outpost | Remote administration and interconnected nodes (WIP) |
+| Workshop | Development tools and manually installed AI agents |
 
-All images are maintained in the same repository. Additional images and specialized packages such as `core-sec`, `core-dev` and `core-osv` can be added as needed.
+## Quick start — Workshop
 
-| Image | Purpose | Status |
-| --- | --- | --- |
-| `ghcr.io/axjab/dream` | Common base image | Proposed 0.1.0 |
-| `ghcr.io/axjab/outpost` | Remote administration and inter-host communication | WIP; proposed 0.2.5 |
-| `ghcr.io/axjab/workshop` | Development and AI agents | Proposed 0.1.0 |
+Requires Docker Engine (or a compatible Docker environment) and Docker Compose.
 
-## Build and use
+From the repository root:
+
+```bash
+./do/build workshop
+mkdir -p compose/workspace
+docker compose -f compose/workshop.yaml up -d --pull never
+docker exec -it workshop bash
+```
+
+The workspace must be writable by the container user `a`. The Compose example uses `compose/workspace` on the host and a Docker-managed home volume. Claude Code and OpenCode are not installed by the Dockerfile.
+
+For a permanent deployment, keep a copy of [compose/workshop.yaml](compose/workshop.yaml) in your service directory (e.g. `/svc/workshop/compose.yaml`). Create the workspace relative to that file, or point its workspace mount at your chosen persistent data directory. Do not replace an existing deployment file blindly or mount your actual host home.
+
+## Rebuild Workshop
+
+From the repository root, on the host that runs Workshop:
+
+```bash
+git pull --ff-only
+./do/build workshop
+```
+
+Then, for an existing deployment in `/svc/workshop`:
+
+```bash
+cd /svc/workshop
+docker compose up -d --force-recreate --pull never
+docker exec -it workshop bash
+```
+
+If you deployed directly from the repository instead, use:
+
+```bash
+docker compose -f compose/workshop.yaml up -d --force-recreate --pull never
+docker exec -it workshop bash
+```
+
+Use the same Compose project and file as the existing deployment. Ensure its image tag matches `versions/workshop` (currently `0.1.0`).
+
+- Build creates a local image; it does not replace the running container or push to GHCR.
+- Recreate replaces the container using the local image; the mounted home and workspace survive.
+- Changes outside the mounts (e.g. manually installed system packages) are lost when the container is recreated. Agents installed inside the persistent home may survive.
+- Never use `docker compose down -v` unless you intend to remove the named volumes.
+
+## Build other images
 
 ```bash
 ./do/build dream
@@ -20,26 +64,88 @@ All images are maintained in the same repository. Additional images and speciali
 ./do/build workshop
 ```
 
-Omitting the image argument preserves the existing Outpost default. Direct `docker build .` also defaults to Outpost. Build targets inherit the same Dream stage directly; no registry pull of Dream is needed. Publish an image only after its tests, release audit and applicable license review:
+Each build tags the image as `ghcr.io/axjab/<image>:<version>` and `ghcr.io/axjab/<image>:latest` using `versions/<image>`.
+
+The equivalent Workshop build without the helper:
 
 ```bash
-./do/push workshop
+docker build --target workshop \
+  -t "ghcr.io/axjab/workshop:$(cat versions/workshop)" \
+  -t ghcr.io/axjab/workshop:latest .
 ```
 
-Use the existing Outpost Compose deployment, or copy `compose/workshop.yaml` to your chosen service directory (e.g. `/svc/workshop/compose.yaml`). The Workshop example mounts a dedicated named home and a dedicated local workspace. Create the workspace and make it writable by the container UID/GID. Workshop uses ordinary Docker networking for now; hardening is deferred.
+For a build without cached layers, add `--no-cache`; add `--pull` to refresh upstream base images. The helper also attaches OCI version/source labels. Bare `docker build .` and `./do/build` default to Outpost for historical compatibility.
+
+## Daily usage
+
+For the running Workshop container:
 
 ```bash
-docker compose -f compose/workshop.yaml up -d
-docker compose -f compose/workshop.yaml exec workshop bash
+docker exec -it workshop bash
+docker logs workshop
+docker stop workshop
+docker start workshop
 ```
 
-Claude Code and OpenCode are not preinstalled. Install and configure them manually as user a during experiments. Do not mount your real host home or credentials. A home volume from an older deployment may still contain manually installed agents or credentials; use a fresh volume if a clean experiment is required.
+To inspect its network access:
 
-## Security diagnostics
+```bash
+docker exec workshop curl -I --max-time 15 https://example.com
+docker exec workshop curl -I --max-time 15 https://api.anthropic.com
+```
 
-Run `./do/doctor workshop` on the outer host or `workshop-doctor` inside Workshop. Supply a known Tailnet IP and listening TCP port to test actual connectivity; see [doctor usage](docs/WORKSHOP-DOCTOR.md). No hardening or firewall changes are performed.
+An HTTP response, even 401/403/404, confirms basic HTTPS connectivity to the responding endpoint; it does not verify model access or authentication.
 
-## Validation
+Workshop uses ordinary Compose networking. Internet access is required; hardening is deferred. If you applied the retired Workshop firewall on a Linux host, inspect `sudo nft list table inet workshop_guard` and any persistent firewall configuration. Reverting Git alone does not remove live firewall rules. See the [revert commit](https://github.com/axjab/hunters-dream/commit/87029e7e75aefff37a43f2d4403aeeb0c857daf1). Do not flush the host firewall.
+
+## Verify and diagnose
+
+Check the image without the deployed home or workspace:
+
+```bash
+docker run --rm "ghcr.io/axjab/workshop:$(cat versions/workshop)" bash -c '
+  for agent in claude opencode; do
+    if command -v "$agent"; then
+      echo "$agent found"
+    else
+      echo "$agent not on PATH"
+    fi
+  done
+'
+```
+
+From the repository on the host:
+
+```bash
+./do/doctor workshop
+```
+
+Or inside Workshop:
+
+```bash
+workshop-doctor
+```
+
+See [doctor usage](docs/WORKSHOP-DOCTOR.md) for testing a known Tailnet endpoint. These scripts inspect exposure; they do not harden the container.
+
+## Repository layout
+
+```
+Dockerfile          # Dream, Outpost and Workshop build targets
+rootfs/dream/       # Shared files
+rootfs/outpost/     # Outpost-only files
+rootfs/workshop/    # Workshop-only files
+versions/          # Image tags
+compose.yaml        # Existing Outpost deployment
+compose/workshop.yaml
+do/                 # Build, push and diagnostic helpers
+docs/               # Architecture and decisions
+tests/              # Validation
+```
+
+Outpost and Workshop both inherit Dream directly. Building either variant does not require a separately published Dream image.
+
+## Development and release
 
 ```bash
 bash tests/test-outpost-entrypoint.sh
@@ -47,6 +153,8 @@ bash tests/test-kindling-status.sh
 bash tests/smoke-images.sh
 ```
 
-The final command builds and runs all three local images. It does not push, enroll, or authenticate.
+The smoke test builds all three images and runs disposable offline checks; it does not test internet access or provider authentication.
 
-See [architecture and decisions](docs/ARCHITECTURE.md), [home and shell behavior](docs/HOME-SHELL.md), [nomenclature](docs/NOMENCLATURE.md) and [journal](docs/JOURNAL.md).
+Publishing is separate and requires explicit approval after validation and release review: `./do/push <image>`.
+
+See [architecture](docs/ARCHITECTURE.md), [home and shell behavior](docs/HOME-SHELL.md), [nomenclature](docs/NOMENCLATURE.md) and [journal](docs/JOURNAL.md).
