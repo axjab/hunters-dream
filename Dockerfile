@@ -13,6 +13,14 @@ COPY --from=node /usr/local/ /usr/local/
 COPY rootfs/ /
 COPY VERSION /usr/share/outpost/version
 
+# Normalize filesystem directory permissions.
+RUN set -eu; \
+    chmod 0755 / /etc /etc/profile.d /etc/bash.d \
+        /etc/outpost /etc/outpost/skel /etc/outpost/kindling.d \
+        /usr /usr/lib /usr/lib/outpost-kindling \
+        /usr/local /usr/local/bin; \
+    chmod 1777 /tmp
+
 # Initialize Outpost user and filesystem
 RUN set -eu; \
     useradd --create-home --user-group --shell /bin/bash a; \
