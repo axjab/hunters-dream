@@ -84,11 +84,16 @@ RUN set -eu; \
         openssh-client shellcheck unzip bubblewrap socat; \
     rm -rf /var/lib/apt/lists/*; \
     install -d -o a -g a /opt/workshop; \
-    runuser -u a -- env HOME=/home/a npm install --global --prefix /opt/workshop $(cat /tmp/workshop-agents.txt); \
+    case "$(npm --version)" in 12.*) \
+        runuser -u a -- env HOME=/home/a npm config set 'allow-scripts=@anthropic-ai/claude-code,@opencode/cli' --location=user ;; \
+    esac; \
+    xargs -r runuser -u a -- env HOME=/home/a npm install --global --prefix /opt/workshop --include=optional < /tmp/workshop-agents.txt; \
     chown -R root:root /opt/workshop; \
     chmod -R go-w /opt/workshop; \
     ln -s /opt/workshop/bin/claude /usr/local/bin/claude; \
     ln -s /opt/workshop/bin/opencode /usr/local/bin/opencode; \
+    runuser -u a -- env HOME=/home/a claude --version; \
+    runuser -u a -- env HOME=/home/a opencode --version; \
     chmod 0444 /usr/share/workshop/version; \
     for skill in bash-engineering repository-review; do \
         install -d /etc/claude-code/.claude/skills /etc/opencode/skills; \
