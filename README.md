@@ -18,7 +18,7 @@ Dream is the parent build stage of both variants; Workshop does not inherit Outp
 ./do/build workshop
 ```
 
-Omitting the image argument preserves the existing Outpost default. Direct `docker build .` also defaults to Outpost. Build targets inherit the same Dream stage directly; no registry pull of Dream is needed. Publish an image only after its tests and release audit:
+Omitting the image argument preserves the existing Outpost default. Direct `docker build .` also defaults to Outpost. Build targets inherit the same Dream stage directly; no registry pull of Dream is needed. Publish an image only after its tests, release audit and license/redistribution review (especially Claude Code in Workshop):
 
 ```bash
 ./do/push workshop

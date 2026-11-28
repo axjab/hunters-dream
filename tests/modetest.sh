@@ -36,3 +36,4 @@ awk -F '\t' '
             "/" path, mode, expected, result
     }
 ' "$baseline" -
+done

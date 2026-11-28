@@ -1,2 +1,2 @@
 @anthropic-ai/claude-code@2.1.332
-@opencode/cli@2.2.0
+@opencode/cli@2.4.2

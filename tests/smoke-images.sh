@@ -17,14 +17,14 @@ main() {
         '
     done
     docker run --rm --network none "ghcr.io/axjab/dream:$(< "$ROOT/versions/dream")" bash -ec '
-        ! command -v claude
-        ! command -v opencode
-        ! command -v outpost-kindling-status
+        if command -v claude; then exit 1; fi
+        if command -v opencode; then exit 1; fi
+        if command -v outpost-kindling-status; then exit 1; fi
     '
     docker run --rm --network none "ghcr.io/axjab/outpost:$(< "$ROOT/versions/outpost")" bash -ec '
         command -v outpost-kindling-status
         node --version
-        ! command -v claude
+        if command -v claude; then exit 1; fi
     '
     docker run --rm --network none "ghcr.io/axjab/workshop:$(< "$ROOT/versions/workshop")" bash -ec '
         claude --version
@@ -32,8 +32,8 @@ main() {
         go version
         python3 --version
         node --version
-        ! command -v outpost-kindling-status
-        ! sudo -n true 2>/dev/null
+        if command -v outpost-kindling-status; then exit 1; fi
+        if sudo -n -l >/dev/null 2>&1; then exit 1; fi
         for skill in bash-engineering repository-review; do
             test -r "/etc/claude-code/.claude/skills/$skill/SKILL.md"
             test -r "/etc/opencode/skills/$skill/SKILL.md"
