@@ -1,52 +1,17 @@
 #!/usr/bin/env bash
-
 set -euo pipefail
-
-readonly IMAGE="ghcr.io/axjab/outpost"
 readonly ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
-readonly VERSION_FILE="${ROOT}/VERSION"
 
 main() {
-    check_version
-    check_dependencies
-
-    local outpost_version
-    outpost_version="$(<"${VERSION_FILE}")"
-
-    echo "Building ${IMAGE}:latest and ${IMAGE}:${outpost_version}"
-
-    docker build \
-        --label "org.opencontainers.image.version=${outpost_version}" \
-        -t "${IMAGE}:latest" \
-        -t "${IMAGE}:${outpost_version}" \
-        "${ROOT}"
+    local image="${1:-outpost}" version
+    (( $# <= 1 )) || { printf 'Usage: %s [dream|outpost|workshop]\n' "$0" >&2; return 2; }
+    case "$image" in dream|outpost|workshop) ;; *) printf 'Unknown image: %s\n' "$image" >&2; return 2;; esac
+    version=$(< "$ROOT/versions/$image")
+    [[ "$version" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ && "$version" != latest ]] || { printf 'Invalid version: %s\n' "$version" >&2; return 2; }
+    command -v docker >/dev/null || { printf 'Docker is required.\n' >&2; return 1; }
+    docker build --target "$image" \
+        --label "org.opencontainers.image.version=$version" \
+        --label "org.opencontainers.image.source=https://github.com/axjab/hunters-dream" \
+        -t "ghcr.io/axjab/$image:$version" -t "ghcr.io/axjab/$image:latest" "$ROOT"
 }
-
-check_version() {
-    if [[ ! -f "${VERSION_FILE}" || ! -r "${VERSION_FILE}" ]]; then
-        echo "ERROR: VERSION file is missing or unreadable: ${VERSION_FILE}" >&2
-        exit 1
-    fi
-
-    local version
-    version="$(<"${VERSION_FILE}")"
-
-    if [[ ! "${version}" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ || "${version}" == "latest" ]]; then
-        echo "ERROR: Invalid version in VERSION: ${version}" >&2
-        exit 1
-    fi
-}
-
-check_dependencies() {
-    local command
-    for command in docker; do
-        if ! command -v "${command}" >/dev/null 2>&1; then
-            echo "ERROR: Required command not found: ${command}" >&2
-            exit 1
-        fi
-    done
-}
-
-if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
-    main "$@"
-fi
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then main "$@"; fi

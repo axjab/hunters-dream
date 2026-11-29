@@ -1,1 +1,6 @@
 .home/
+*.log
+compose/workspace/
+.env
+.env.*
+!.env.example

@@ -1,0 +1,9 @@
+# Allowlist only build inputs; no Git metadata, deployment homes or credentials.
+**
+!Dockerfile
+!rootfs/
+!rootfs/**
+!versions/
+!versions/**
+!dep/
+!dep/nb.sh

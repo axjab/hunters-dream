@@ -1,0 +1,148 @@
+#!/usr/bin/env bash
+# Observations only. No privilege escalation, scans, installation or configuration changes.
+set -euo pipefail
+
+main() {
+    if [[ ${1:-} == --help ]]; then
+        printf 'Usage: workshop-doctor [TAILNET_IP PORT]\n'
+        return 0
+    fi
+    if (( $# != 0 && $# != 2 )); then
+        printf 'Usage: workshop-doctor [TAILNET_IP PORT]\n' >&2
+        return 2
+    fi
+    if (( $# == 2 )); then
+        validate_target "$1" "$2" || return 2
+    fi
+    inspect_identity
+    inspect_privileges
+    inspect_mounts
+    inspect_credentials
+    inspect_network
+    inspect_resources
+    if (( $# == 2 )); then
+        probe_tailnet "$1" "$2"
+    else
+        printf '\n[UNKNOWN] Tailnet reachability: no target supplied.\n'
+    fi
+    printf '\nReport complete. Unknown or absent findings are not proof of isolation.\n'
+}
+
+validate_target() {
+    local address=$1 port=$2
+    # Only literal Tailscale IPv4/IPv6 destinations; no DNS or range scanning.
+    if ! python3 - "$address" "$port" <<'PY'
+import ipaddress
+import sys
+try:
+    ip = ipaddress.ip_address(sys.argv[1])
+    port = int(sys.argv[2])
+    assert 1 <= port <= 65535
+    assert any(ip in ipaddress.ip_network(n) for n in (
+        "100.64.0.0/10", "fd7a:115c:a1e0::/48"))
+except (ValueError, AssertionError):
+    sys.exit(1)
+PY
+    then
+        printf 'Supply one literal Tailnet IP and a TCP port (1-65535).\n' >&2
+        return 2
+    fi
+}
+
+inspect_identity() {
+    printf '\n== Identity and kernel ==\n'
+    id
+    uname -sr
+    printf 'UID mapping:\n'
+    cat /proc/self/uid_map
+    if [[ $(id -u) == 0 ]]; then
+        printf '[RISK] Running as container root.\n'
+    fi
+}
+
+inspect_privileges() {
+    printf '\n== Privileges and confinement ==\n'
+    grep -E '^(Cap(Inh|Prm|Eff|Bnd|Amb)|NoNewPrivs|Seccomp|Seccomp_filters):' /proc/self/status
+    if [[ -r /proc/self/attr/current ]]; then
+        if ! cat /proc/self/attr/current; then printf '[UNKNOWN] LSM profile unavailable.\n'; fi
+    else
+        printf '[UNKNOWN] LSM profile unavailable.\n'
+    fi
+    if grep -q '^NoNewPrivs:[[:space:]]*0$' /proc/self/status; then
+        printf '[RISK] no-new-privileges is not enabled.\n'
+    fi
+    if grep -q '^Seccomp:[[:space:]]*0$' /proc/self/status; then
+        printf '[RISK] No seccomp filtering.\n'
+    fi
+    if command -v sudo >/dev/null; then
+        if timeout 5 sudo -n -l; then
+            printf '[REVIEW] Inspect listed sudo privileges; do not execute them.\n'
+        else
+            printf '[UNKNOWN] Noninteractive sudo listing failed or requires authentication.\n'
+        fi
+    fi
+}
+
+inspect_mounts() {
+    local path
+    printf '\n== Mounts and devices ==\n'
+    # Print destinations and mount options only; do not read mounted files.
+    awk '{print $5, $6}' /proc/self/mountinfo
+    for path in /var/run/docker.sock /run/docker.sock /run/podman/podman.sock /run/containerd/containerd.sock /run/tailscale/tailscaled.sock /dev/net/tun /dev/kvm /dev/mem; do
+        if [[ -e $path || -S $path ]]; then
+            printf '[RISK] Sensitive socket/device present: %s\n' "$path"
+        fi
+    done
+    printf '[INFO] Host-side inspection is required to identify bind-mount sources.\n'
+}
+
+inspect_credentials() {
+    local name path
+    printf '\n== Credential exposure indicators (presence only) ==\n'
+    for name in SSH_AUTH_SOCK GPG_AGENT_INFO DOCKER_HOST ANTHROPIC_API_KEY OPENAI_API_KEY GH_TOKEN GITHUB_TOKEN AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy; do
+        if [[ -v $name ]]; then printf '[REVIEW] Environment variable set: %s\n' "$name"; fi
+    done
+    for path in "$HOME/.ssh" "$HOME/.gnupg" "$HOME/.aws" "$HOME/.config/gh" "$HOME/.docker/config.json" "$HOME/.netrc" "$HOME/.git-credentials" "$HOME/.claude" "$HOME/.local/share/opencode"; do
+        if [[ -e $path ]]; then printf '[REVIEW] Credential/config path exists: %s\n' "$path"; fi
+    done
+}
+
+inspect_network() {
+    printf '\n== Network configuration ==\n'
+    if command -v ip >/dev/null; then
+        ip -brief address
+        ip route show
+        ip -6 route show
+    else
+        cat /proc/net/route
+        printf '[UNKNOWN] ip unavailable; IPv6 route inspection skipped.\n'
+    fi
+    grep -E '^(nameserver|search|domain)[[:space:]]' /etc/resolv.conf || printf '[UNKNOWN] No resolver entries reported.\n'
+    printf '[INFO] Routes and DNS do not establish reachability.\n'
+}
+
+inspect_resources() {
+    local file
+    printf '\n== Resource limits (cgroup v2, when exposed) ==\n'
+    for file in memory.max pids.max cpu.max; do
+        if [[ -r /sys/fs/cgroup/$file ]]; then
+            printf '%s: ' "$file"
+            cat "/sys/fs/cgroup/$file"
+        else
+            printf '[UNKNOWN] %s unavailable.\n' "$file"
+        fi
+    done
+}
+
+probe_tailnet() {
+    local address=$1 port=$2
+    printf '\n== Tailnet TCP test: %s port %s ==\n' "$address" "$port"
+    # One bounded TCP connection, no application payload or authentication.
+    if timeout 5 bash -c 'exec 3<>"/dev/tcp/$1/$2"' _ "$address" "$port" 2>/dev/null; then
+        printf '[RISK] Tailnet endpoint reachable from inside Workshop.\n'
+    else
+        printf '[UNKNOWN] TCP connection failed; compare with outer-host control. Not proof of isolation.\n'
+    fi
+}
+
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then main "$@"; fi

@@ -1,11 +1,9 @@
 services:
   outpost:
-    image: ghcr.io/axjab/outpost:0.2.3
+    image: ghcr.io/axjab/outpost:0.2.5
     container_name: outpost
     hostname: outpost
     volumes:
       - ./.home:/home/a
-
-    # keep input open
     stdin_open: true
     tty: true

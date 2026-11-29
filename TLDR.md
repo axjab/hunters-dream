@@ -1,0 +1,3 @@
+# Hunter's Dream — TL;DR
+
+Dream is the shared Debian environment with the universal `core` metapackage, custom APT repository, Node.js/npm and common tools. Outpost adds the existing personal administration stack and optional kindling checks; independent network enrollment remains WIP. Workshop adds Go, Python and build tools; agent software and skills are installed manually. All three build from one Dockerfile with named targets. Use separate deployments and persistent homes; run the read-only doctor to inspect exposure; hardening is deferred; never bake credentials into images. See [README](README.md) and [architecture](docs/ARCHITECTURE.md).

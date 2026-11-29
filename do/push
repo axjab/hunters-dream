@@ -1,63 +1,19 @@
 #!/usr/bin/env bash
-
 set -euo pipefail
-
-readonly IMAGE="ghcr.io/axjab/outpost"
 readonly ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
-readonly VERSION_FILE="${ROOT}/VERSION"
 
 main() {
-    check_version
-    check_dependencies
-
-    IMAGE_VERSION="$(<"${VERSION_FILE}")"
-    check_local_images
-
-    echo "Pushing ${IMAGE}:${IMAGE_VERSION}"
-    docker push "${IMAGE}:${IMAGE_VERSION}"
-
-    echo "Pushing ${IMAGE}:latest"
-    docker push "${IMAGE}:latest"
-
-    echo "Push complete: ${IMAGE}"
+    local image="${1:-outpost}" version ref version_id latest_id
+    (( $# <= 1 )) || { printf 'Usage: %s [dream|outpost|workshop]\n' "$0" >&2; return 2; }
+    case "$image" in dream|outpost|workshop) ;; *) printf 'Unknown image: %s\n' "$image" >&2; return 2;; esac
+    version=$(< "$ROOT/versions/$image")
+    [[ "$version" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ && "$version" != latest ]] || { printf 'Invalid version: %s\n' "$version" >&2; return 2; }
+    command -v docker >/dev/null || { printf 'Docker is required.\n' >&2; return 1; }
+    ref="ghcr.io/axjab/$image"
+    version_id=$(docker image inspect --format '{{.Id}}' "$ref:$version")
+    latest_id=$(docker image inspect --format '{{.Id}}' "$ref:latest")
+    [[ "$version_id" == "$latest_id" ]] || { printf 'Tags refer to different images; rebuild first.\n' >&2; return 1; }
+    docker push "$ref:$version"
+    docker push "$ref:latest"
 }
-
-check_version() {
-    if [[ ! -f "${VERSION_FILE}" || ! -r "${VERSION_FILE}" ]]; then
-        echo "ERROR: VERSION file is missing or unreadable: ${VERSION_FILE}" >&2
-        exit 1
-    fi
-
-    local version
-    version="$(<"${VERSION_FILE}")"
-
-    if [[ ! "${version}" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ || "${version}" == "latest" ]]; then
-        echo "ERROR: Invalid version in VERSION: ${version}" >&2
-        exit 1
-    fi
-}
-
-check_dependencies() {
-    local command
-    for command in docker; do
-        if ! command -v "${command}" >/dev/null 2>&1; then
-            echo "ERROR: Required command not found: ${command}" >&2
-            exit 1
-        fi
-    done
-}
-
-check_local_images() {
-    local tag
-    for tag in "${IMAGE_VERSION}" latest; do
-        if ! docker image inspect "${IMAGE}:${tag}" >/dev/null 2>&1; then
-            echo "ERROR: Local image not found: ${IMAGE}:${tag}" >&2
-            echo "Run ./do/build first." >&2
-            exit 1
-        fi
-    done
-}
-
-if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
-    main "$@"
-fi
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then main "$@"; fi

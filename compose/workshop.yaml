@@ -1,0 +1,13 @@
+services:
+  workshop:
+    image: ghcr.io/axjab/workshop:0.1.0
+    container_name: workshop
+    hostname: workshop
+    volumes:
+      - home:/home/a
+      - ./workspace:/workspace
+    stdin_open: true
+    tty: true
+
+volumes:
+  home:

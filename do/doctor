@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# Read-only host-side inspection of a running Workshop; no changes to Docker.
+set -euo pipefail
+
+main() {
+    if [[ ${1:-} == --help ]]; then
+        usage
+        return 0
+    fi
+    if (( $# > 3 || $# == 2 )); then usage >&2; return 2; fi
+    local container=${1:-workshop}
+    shift "$(( $# > 0 ? 1 : 0 ))"
+    if [[ ! $container =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ ]]; then
+        usage >&2; return 2
+    fi
+    for cmd in docker jq timeout; do
+        if ! command -v "$cmd" >/dev/null; then printf 'Missing dependency: %s\n' "$cmd" >&2; return 2; fi
+    done
+    if (( $# == 2 )); then
+        # Use the installed doctor's validator before any network probes.
+        if ! docker exec "$container" bash -c 'source /usr/local/bin/workshop-doctor; validate_target "$@"' _ "$@"; then
+            printf 'Target validation failed; no network probes run.\n' >&2
+            return 2
+        fi
+    fi
+    inspect_runtime "$container"
+    if (( $# == 2 )); then
+        printf '\n== Outer-host TCP positive control: %s port %s ==\n' "$1" "$2"
+        if timeout 5 bash -c 'exec 3<>"/dev/tcp/$1/$2"' _ "$1" "$2" 2>/dev/null; then
+            printf '[INFO] Endpoint reachable from outer host.\n'
+        else
+            printf '[UNKNOWN] Endpoint unreachable from outer host; a failed inner probe is inconclusive.\n'
+        fi
+    fi
+    printf '\n== Inner-container report ==\n'
+    docker exec "$container" workshop-doctor "$@"
+    printf '\nCompare both observations. Report completion is not a security pass.\n'
+}
+
+usage() {
+    printf 'Usage: ./do/doctor [CONTAINER [TAILNET_IP PORT]]\n'
+}
+
+inspect_runtime() {
+    local container=$1
+    printf '\n== Docker daemon security options ==\n'
+    docker info --format '{{json .SecurityOptions}}' | jq .
+    printf '\n== Container runtime configuration ==\n'
+    # Explicit field allowlist; never print Config.Env values or full inspect.
+    docker inspect --type container "$container" | jq '.[0] | {
+      user: .Config.User,
+      privileged: .HostConfig.Privileged,
+      namespaces: (.HostConfig | {PidMode,IpcMode,UTSMode,UsernsMode,CgroupnsMode,NetworkMode}),
+      capabilities: (.HostConfig | {CapAdd,CapDrop}),
+      security_options: .HostConfig.SecurityOpt,
+      devices: (.HostConfig | {Devices,DeviceRequests,DeviceCgroupRules}),
+      read_only_root: .HostConfig.ReadonlyRootfs,
+      resources: (.HostConfig | {Memory,MemorySwap,PidsLimit,NanoCpus,CpuQuota,CpuPeriod}),
+      mounts: [.Mounts[] | {Type,Source,Destination,RW,Propagation}],
+      ports: .HostConfig.PortBindings,
+      networks: (.NetworkSettings.Networks | keys),
+      dns: (.HostConfig | {Dns,DnsSearch}),
+      extra_hosts: .HostConfig.ExtraHosts,
+      environment_names: [(.Config.Env // [])[] | split("=")[0]],
+      findings: [
+        (if .HostConfig.Privileged then "RISK: privileged mode" else empty end),
+        (if .HostConfig.NetworkMode == "host" or .HostConfig.PidMode == "host" or .HostConfig.IpcMode == "host" or .HostConfig.UTSMode == "host" then "RISK: host namespace sharing" else empty end),
+        (if ((.HostConfig.CapAdd // []) | length) > 0 then "REVIEW: additional capabilities" else empty end),
+        (if ((.HostConfig.Devices // []) | length) > 0 or ((.HostConfig.DeviceRequests // []) | length) > 0 then "REVIEW: host devices exposed" else empty end),
+        (if any(.Mounts[]?; .Type == "bind") then "REVIEW: bind mounts; inspect source and write access" else empty end),
+        (if any(.Mounts[]?; (.Source | test("docker\\.sock|podman\\.sock|containerd\\.sock|tailscaled\\.sock")) or .Source == "/") then "RISK: sensitive host mount" else empty end),
+        (if .HostConfig.Memory == 0 then "REVIEW: no explicit memory limit" else empty end),
+        (if (.HostConfig.PidsLimit // 0) <= 0 then "REVIEW: no explicit PID limit" else empty end),
+        (if ((.HostConfig.SecurityOpt // []) | any(test("unconfined"))) then "RISK: unconfined security profile" else empty end),
+        (if ((.HostConfig.PortBindings // {}) | length) > 0 then "REVIEW: published ports" else empty end)
+      ]
+    }'
+}
+
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then main "$@"; fi

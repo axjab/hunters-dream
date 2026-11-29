@@ -1,77 +1,160 @@
-# Outpost
+# Hunter's Dream
 
-Outpost gives you a personal Debian 13 environment running inside a Docker container.
+A familiar Debian 13 environment on any host with a compatible container runtime.
 
-It lets you bring your own Debian userspace to a machine without installing Debian on the host operating system. Even on a Windows machine, Docker provides the runtime needed to launch your own Outpost.
+| Image | Purpose |
+| --- | --- |
+| Dream | Common base: core, shell tools, SSH, Node.js and npm |
+| Outpost | Remote administration and interconnected nodes (WIP) |
+| Workshop | Development tools and manually installed AI agents |
 
-## What you get
+## Quick start — Workshop
 
-- Debian 13 (Trixie), based on the slim image.
-- A dedicated user named `a`, with Bash as the default shell.
-- `sudo` access for package management.
-- Your `core` package and its tools.
-- `nb` for notes and `hx` (Helix) as the editor.
-- A published image available through GitHub Container Registry.
-- A Compose configuration to start and manage the container.
-- A persistent home directory mounted at `./vol/home`.
+Requires Docker Engine (or a compatible Docker environment) and Docker Compose.
 
-## Start Outpost
-
-With Docker and Docker Compose installed, run:
+From the repository root:
 
 ```bash
-docker compose up -d
+./do/build workshop
+mkdir -p compose/workspace
+docker compose -f compose/workshop.yaml up -d --pull never
+docker exec -it workshop bash
 ```
 
-Open a shell inside your Debian environment:
+The workspace must be writable by the container user `a`. The Compose example uses `compose/workspace` on the host and a Docker-managed home volume. Claude Code and OpenCode are not installed by the Dockerfile.
+
+For a permanent deployment, keep a copy of [compose/workshop.yaml](compose/workshop.yaml) in your service directory (e.g. `/svc/workshop/compose.yaml`). Create the workspace relative to that file, or point its workspace mount at your chosen persistent data directory. Do not replace an existing deployment file blindly or mount your actual host home.
+
+## Rebuild Workshop
+
+From the repository root, on the host that runs Workshop:
 
 ```bash
-docker compose exec outpost bash
+git pull --ff-only
+./do/build workshop
 ```
 
-Update the system from inside the container:
+Then, for an existing deployment in `/svc/workshop`:
 
 ```bash
-sudo apt update
-sudo apt upgrade
+cd /svc/workshop
+docker compose up -d --force-recreate --pull never
+docker exec -it workshop bash
 ```
 
-## Build and publish
-
-Build a versioned image:
+If you deployed directly from the repository instead, use:
 
 ```bash
-./do/build
+docker compose -f compose/workshop.yaml up -d --force-recreate --pull never
+docker exec -it workshop bash
 ```
 
-Authenticate with GitHub Container Registry, then publish:
+Use the same Compose project and file as the existing deployment. Ensure its image tag matches `versions/workshop` (currently `0.1.0`).
+
+- Build creates a local image; it does not replace the running container or push to GHCR.
+- Recreate replaces the container using the local image; the mounted home and workspace survive.
+- Changes outside the mounts (e.g. manually installed system packages) are lost when the container is recreated. Agents installed inside the persistent home may survive.
+- Never use `docker compose down -v` unless you intend to remove the named volumes.
+
+## Build other images
 
 ```bash
-echo "$GHCR_TOKEN" | sudo docker login ghcr.io -u axjab --password-stdin
-./do/push
+./do/build dream
+./do/build outpost
+./do/build workshop
 ```
 
-The version is read from the repository's `VERSION` file. Update that file to change the release version. The image is published as:
+Each build tags the image as `ghcr.io/axjab/<image>:<version>` and `ghcr.io/axjab/<image>:latest` using `versions/<image>`.
 
-```text
-ghcr.io/axjab/outpost:latest
-ghcr.io/axjab/outpost:0.0.0
-```
-
-## Where this is going
-
-The goal is to make deploying an Outpost on a foreign machine as simple as running one command:
+The equivalent Workshop build without the helper:
 
 ```bash
-curl -fsSL https://... | bash
+docker build --target workshop \
+  -t "ghcr.io/axjab/workshop:$(cat versions/workshop)" \
+  -t ghcr.io/axjab/workshop:latest .
 ```
 
-That command will eventually handle installation, configuration, and deployment automatically.
+For a build without cached layers, add `--no-cache`; add `--pull` to refresh upstream base images. The helper also attaches OCI version/source labels. Bare `docker build .` and `./do/build` default to Outpost for historical compatibility.
 
-For now, Docker and Compose provide the working foundation. The automated installer is a future step.
+## Daily usage
 
-## Important
+For the running Workshop container:
 
-Outpost is a container, not a full virtual machine. It uses the Linux kernel provided by its container runtime.
+```bash
+docker exec -it workshop bash
+docker logs workshop
+docker stop workshop
+docker start workshop
+```
 
-The Compose setup persists `/home/a` on the host. It does not automatically preserve every system-level change when a container is replaced.
+To inspect its network access:
+
+```bash
+docker exec workshop curl -I --max-time 15 https://example.com
+docker exec workshop curl -I --max-time 15 https://api.anthropic.com
+```
+
+An HTTP response, even 401/403/404, confirms basic HTTPS connectivity to the responding endpoint; it does not verify model access or authentication.
+
+Workshop uses ordinary Compose networking. Internet access is required; hardening is deferred. If you applied the retired Workshop firewall on a Linux host, inspect `sudo nft list table inet workshop_guard` and any persistent firewall configuration. Reverting Git alone does not remove live firewall rules. See the [revert commit](https://github.com/axjab/hunters-dream/commit/87029e7e75aefff37a43f2d4403aeeb0c857daf1). Do not flush the host firewall.
+
+## Verify and diagnose
+
+Check the image without the deployed home or workspace:
+
+```bash
+docker run --rm "ghcr.io/axjab/workshop:$(cat versions/workshop)" bash -c '
+  for agent in claude opencode; do
+    if command -v "$agent"; then
+      echo "$agent found"
+    else
+      echo "$agent not on PATH"
+    fi
+  done
+'
+```
+
+From the repository on the host:
+
+```bash
+./do/doctor workshop
+```
+
+Or inside Workshop:
+
+```bash
+workshop-doctor
+```
+
+See [doctor usage](docs/WORKSHOP-DOCTOR.md) for testing a known Tailnet endpoint. These scripts inspect exposure; they do not harden the container.
+
+## Repository layout
+
+```
+Dockerfile          # Dream, Outpost and Workshop build targets
+rootfs/dream/       # Shared files
+rootfs/outpost/     # Outpost-only files
+rootfs/workshop/    # Workshop-only files
+versions/          # Image tags
+compose.yaml        # Existing Outpost deployment
+compose/workshop.yaml
+do/                 # Build, push and diagnostic helpers
+docs/               # Architecture and decisions
+tests/              # Validation
+```
+
+Outpost and Workshop both inherit Dream directly. Building either variant does not require a separately published Dream image.
+
+## Development and release
+
+```bash
+bash tests/test-outpost-entrypoint.sh
+bash tests/test-kindling-status.sh
+bash tests/smoke-images.sh
+```
+
+The smoke test builds all three images and runs disposable offline checks; it does not test internet access or provider authentication.
+
+Publishing is separate and requires explicit approval after validation and release review: `./do/push <image>`.
+
+See [architecture](docs/ARCHITECTURE.md), [home and shell behavior](docs/HOME-SHELL.md), [nomenclature](docs/NOMENCLATURE.md) and [journal](docs/JOURNAL.md).
