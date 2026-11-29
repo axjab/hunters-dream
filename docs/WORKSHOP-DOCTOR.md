@@ -31,4 +31,4 @@ Exit 0 means the report completed, not that Workshop is secure. Exit 2 means inv
 
 ## Agent installation
 
-Claude Code and OpenCode are absent from the image build recipe, including automated npm install, configuration and skill deployment. Existing persistent homes may still contain manually installed agents. Rebuild and use a fresh container/home for a clean test. Auto-installation is deferred.
+Workshop installs Claude Code and OpenCode during the image build. Existing persistent homes may still contain manually installed copies. Use `type -a claude opencode` in Workshop to check which executables your shell selects.
