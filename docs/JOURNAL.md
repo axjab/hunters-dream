@@ -214,3 +214,7 @@ Owner requested manual installation to observe agent behavior. Workshop no longe
 ### Diagnostics before hardening (2026-11-28)
 
 Owner deferred hardening and confirmed manual agent installation. Reverted the dedicated network, nftables file, custom DNS, capability drop and no-new-privileges from the Compose example. Added read-only doctor scripts for inner and outer inspection and an explicit single-endpoint Tailnet TCP test. No host configuration is changed by the scripts. Earlier hardening proposal is superseded; do not apply it yet. Live Docker tests remain pending.
+
+### Workshop agent binaries (2026-11-29)
+
+The owner approved the Claude Code and OpenCode upstream installers for Workshop builds. Both run as user `a` with a temporary home. The build copies the executables into `/usr/local/bin` so deployed home volumes can continue to store settings and credentials while the image supplies the commands.

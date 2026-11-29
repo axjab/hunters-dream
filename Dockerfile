@@ -74,7 +74,7 @@ RUN set -eu; \
     find /home/a -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
 USER a
 
-# Workshop: development environment; agents are installed manually at runtime.
+# Workshop: development environment and AI agents.
 FROM dream AS workshop
 USER root
 ENV DREAM_VARIANT=workshop
@@ -90,6 +90,21 @@ RUN set -eu; \
     chmod 0444 /usr/share/workshop/version; \
     find /home/a -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +; \
     install -d -o a -g a /workspace
+
+# Run the upstream installers as a with a temporary home. Copy the executables
+# into the image outside /home/a so the Compose home volume cannot hide them.
+RUN set -eu; \
+    installer_home=$(mktemp -d); \
+    trap 'rm -rf -- "$installer_home"' EXIT; \
+    chown a:a "$installer_home"; \
+    runuser -u a -- env HOME="$installer_home" \
+        XDG_DATA_HOME="$installer_home/.local/share" XDG_CACHE_HOME="$installer_home/.cache" \
+        XDG_CONFIG_HOME="$installer_home/.config" XDG_STATE_HOME="$installer_home/.local/state" \
+        /bin/bash -e -o pipefail -c \
+        'curl -fsSL https://claude.ai/install.sh | bash; \
+        curl -fsSL https://opencode.ai/v2/install | bash'; \
+    install -m 0755 "$installer_home/.local/bin/claude" /usr/local/bin/claude; \
+    install -m 0755 "$installer_home/.opencode/bin/opencode" /usr/local/bin/opencode
 USER a
 WORKDIR /workspace
 

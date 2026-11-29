@@ -6,7 +6,7 @@ A familiar Debian 13 environment on any host with a compatible container runtime
 | --- | --- |
 | Dream | Common base: core, shell tools, SSH, Node.js and npm |
 | Outpost | Remote administration and interconnected nodes (WIP) |
-| Workshop | Development tools and manually installed AI agents |
+| Workshop | Development tools, Claude Code, and OpenCode |
 
 ## Quick start — Workshop
 
@@ -21,7 +21,7 @@ docker compose -f compose/workshop.yaml up -d --pull never
 docker exec -it workshop bash
 ```
 
-The workspace must be writable by the container user `a`. The Compose example uses `compose/workspace` on the host and a Docker-managed home volume. Claude Code and OpenCode are not installed by the Dockerfile.
+The workspace must be writable by the container user `a`. The Compose example uses `compose/workspace` on the host and a Docker-managed home volume. The Workshop build runs the Claude Code and OpenCode installers and puts both commands in `/usr/local/bin`. Start `claude` or `opencode` inside Workshop and sign in when prompted. Your account and settings live in the home volume.
 
 For a permanent deployment, keep a copy of [compose/workshop.yaml](compose/workshop.yaml) in your service directory (e.g. `/svc/workshop/compose.yaml`). Create the workspace relative to that file, or point its workspace mount at your chosen persistent data directory. Do not replace an existing deployment file blindly or mount your actual host home.
 
@@ -53,7 +53,7 @@ Use the same Compose project and file as the existing deployment. Ensure its ima
 
 - Build creates a local image; it does not replace the running container or push to GHCR.
 - Recreate replaces the container using the local image; the mounted home and workspace survive.
-- Changes outside the mounts (e.g. manually installed system packages) are lost when the container is recreated. Agents installed inside the persistent home may survive.
+- Use a fresh build layer (`--no-cache` on the equivalent Docker build below) to rerun the upstream agent installers. If an older manual install is on your PATH, check which binary the shell selects with `type -a claude opencode`.
 - Never use `docker compose down -v` unless you intend to remove the named volumes.
 
 ## Build other images
@@ -100,18 +100,14 @@ Workshop uses ordinary Compose networking. Internet access is required; hardenin
 
 ## Verify and diagnose
 
-Check the image without the deployed home or workspace:
+Check both binaries offline while masking the image home, as the Compose mount does:
 
 ```bash
-docker run --rm "ghcr.io/axjab/workshop:$(cat versions/workshop)" bash -c '
-  for agent in claude opencode; do
-    if command -v "$agent"; then
-      echo "$agent found"
-    else
-      echo "$agent not on PATH"
-    fi
-  done
-'
+docker run --rm --network none --tmpfs /home/a:mode=1777 \
+  "ghcr.io/axjab/workshop:$(cat versions/workshop)" bash -ec '
+    claude --version
+    opencode --version
+  '
 ```
 
 From the repository on the host:

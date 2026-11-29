@@ -29,10 +29,15 @@ main() {
     docker run --rm --network none "ghcr.io/axjab/outpost:$(< "$ROOT/versions/outpost")" bash -ec '
         command -v outpost-kindling-status
         if command -v claude; then exit 1; fi
-    '
-    docker run --rm --network none "ghcr.io/axjab/workshop:$(< "$ROOT/versions/workshop")" bash -ec '
-        if command -v claude; then exit 1; fi
         if command -v opencode; then exit 1; fi
+    '
+    # Cover Workshop's Compose layout by masking the image home.
+    docker run --rm --network none --tmpfs /home/a:mode=1777 \
+        "ghcr.io/axjab/workshop:$(< "$ROOT/versions/workshop")" bash -ec '
+        test "$(command -v claude)" = /usr/local/bin/claude
+        test "$(command -v opencode)" = /usr/local/bin/opencode
+        claude --version
+        opencode --version
         test ! -e /etc/claude-code
         test ! -e /etc/opencode
         test ! -e /opt/workshop
