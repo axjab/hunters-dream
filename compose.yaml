@@ -1,6 +1,6 @@
 services:
   outpost:
-    image: ghcr.io/axjab/outpost:0.2.3
+    image: ghcr.io/axjab/outpost:0.2.4
     container_name: outpost
     hostname: outpost
     volumes:
