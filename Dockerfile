@@ -35,10 +35,10 @@ COPY rootfs/ /
 COPY VERSION /usr/share/environments/version
 RUN find /etc/environments /usr/share/environments -type d -exec chmod 0755 {} + \
     && find /etc/environments /usr/share/environments -type f -exec chmod 0644 {} + \
-    && chmod 0755 / /etc /etc/profile.d /usr /usr/local /usr/local/bin /usr/share \
+    && chmod 0755 / /etc /etc/default /etc/profile.d /etc/ssh /etc/sudoers.d /usr /usr/local /usr/local/bin /usr/share \
     && chmod 1777 /tmp \
     && chmod 0755 /usr/local/bin/environment-entrypoint /usr/local/bin/environment-health \
-    && chmod 0644 /etc/ssh/sshd_config /etc/profile.d/50-environment.sh \
+    && chmod 0644 /etc/default/locale /etc/npmrc /etc/ssh/sshd_config /etc/profile.d/50-environment.sh \
     && chmod 0440 /etc/sudoers.d/environment-admin \
     && visudo -cf /etc/sudoers \
     && chmod 0444 /usr/share/environments/version \
