@@ -36,3 +36,11 @@ The old fleet/kindling checks and workshop-specific doctor were replaced by a
 bounded SSH health probe and explicit runtime smoke tests. Their assumptions
 about enrollment do not belong in generic image health. The inherited sudoedit
 proposal is not retained; there are no permanent sudo grants.
+
+## Optional administrator
+
+[Docker CI](https://github.com/axjab/hunters-dream/actions/runs/48784085290) verified
+SSH and passwordless guest sudo for `admin` on both images, rejection of the
+other account's key, sudo denial for `agent`, and admin login denial after
+recreating the guest without the admin key. Both Compose files parsed locally.
+Guest sudo under Kata still needs a target-host test.
