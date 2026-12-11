@@ -58,7 +58,7 @@ specifically Docker/Kata. Podman/krun deployment needs its own runtime validatio
 ## Optional admin login
 
 To do maintenance over SSH, add `SSH_ADMIN_AUTHORIZED_KEYS=/absolute/path/to/admin.pub`
-to your Compose `.env` and run `./do/up` again. Use a separate SSH key whose
+to your Compose `.env` and run `./do/up --force-recreate`. Use a separate SSH key whose
 private part stays with you. Keep `SSH_AUTHORIZED_KEYS` for the regular
 `agent` login.
 
@@ -72,7 +72,8 @@ sudo -i
 The login is disabled when the admin key file is unset or empty. To disable it
 again, remove the setting and recreate the instance with `./do/up --force-recreate`.
 For `docker run`, mount the public key at `/run/secrets/admin_authorized_keys`.
-The remote Outpost Compose file uses the same setting.
+The remote Outpost Compose file uses the same setting. Apply key changes by
+recreating its services with `up -d --build --force-recreate`.
 
 ## Networking and resources
 
