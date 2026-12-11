@@ -3,9 +3,14 @@
 Implemented on the PR branch; not deployed to the user's host and not published.
 
 - Local Bash syntax, ShellCheck, Compose configuration parsing, and home-initialization behavior tests: passed.
-- Actual image build, package closure, authenticated SSH and lifecycle tests:
-  pending execution in CI / a Docker-capable host. This editing environment has
-  neither Docker nor Podman installed.
+- Both images built successfully in GitHub Actions. Authenticated SSH,
+  package installation, DNS/HTTPS, locale, mounted-home AI execution, distinct
+  SSH identities, recreation persistence and clean shutdown all passed.
+  Evidence: [run 48779348771](https://github.com/axjab/hunters-dream/actions/runs/48779348771),
+  implementation commit `2587be99539a6913dd012dfa0bd1ff6c03e68657`.
+  CI installed Claude Code 2.1.332 and OpenCode 2.5.1.
+  This editing environment has no local Docker/Podman engine; runtime tests
+  were executed in CI, using ordinary Docker, not Kata.
 - Kata DNS and microVM startup: target-host test required.
 - Optional Tailscale enrollment and inbound/outbound access: target-host test required.
 - Migration/rollback: documented; no existing user volumes were changed.

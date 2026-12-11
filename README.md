@@ -81,7 +81,7 @@ The upstream installers currently select Claude's stable channel and OpenCode's
 current release; these are recorded builds, not bit-for-bit reproducible builds.
 
 npm user installs use `~/.local`; `npm install -g <package>` needs no sudo.
-Forge's editor is Helix (`hx`); outpost uses `vi`. `en_CA.UTF-8` and `en_US.UTF-8`
+Forge includes Helix (`hx`); outpost includes `vi`. `en_CA.UTF-8` and `en_US.UTF-8`
 are generated. Interactive terminals display the current IP, even if a custom
 Fastfetch configuration hides it. Noninteractive SSH stays quiet.
 
