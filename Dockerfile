@@ -20,6 +20,8 @@ RUN apt-get --error-on=any update \
     && groupadd --gid "$AGENT_GID" agent \
     && useradd --uid "$AGENT_UID" --gid "$AGENT_GID" --create-home --shell /bin/bash agent \
     && passwd -d agent \
+    && useradd --create-home --user-group --shell /bin/bash admin \
+    && chmod 0700 /home/admin \
     && printf 'en_CA.UTF-8 UTF-8\nen_US.UTF-8 UTF-8\n' > /etc/locale.gen \
     && locale-gen \
     && rm -f /etc/ssh/ssh_host_* \
@@ -37,6 +39,8 @@ RUN find /etc/environments /usr/share/environments -type d -exec chmod 0755 {} +
     && chmod 1777 /tmp \
     && chmod 0755 /usr/local/bin/environment-entrypoint /usr/local/bin/environment-health \
     && chmod 0644 /etc/ssh/sshd_config /etc/profile.d/50-environment.sh \
+    && chmod 0440 /etc/sudoers.d/environment-admin \
+    && visudo -cf /etc/sudoers \
     && chmod 0444 /usr/share/environments/version \
     && printf '\n. /etc/environments/bashrc\n' >> /etc/bash.bashrc \
     && find /home/agent -mindepth 1 -delete \

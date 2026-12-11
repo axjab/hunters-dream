@@ -5,7 +5,7 @@ x-common: &common
   restart: unless-stopped
   stdin_open: true
   tty: true
-  secrets: [authorized_keys]
+  secrets: [authorized_keys, admin_authorized_keys]
   cpus: 3               # Workload CPU quota; VM vCPU allocation is runtime-dependent.
   mem_limit: 2g         # Container limit; budget additional host memory for Kata.
 
@@ -60,6 +60,8 @@ networks:
 secrets:
   authorized_keys:
     file: ${SSH_AUTHORIZED_KEYS:?Set SSH_AUTHORIZED_KEYS to an existing public-key file}
+  admin_authorized_keys:
+    file: ${SSH_ADMIN_AUTHORIZED_KEYS:-./compose/no-admin-keys}
 volumes:
   outpost-home:
   outpost-workspace:

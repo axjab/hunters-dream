@@ -23,7 +23,7 @@ services:
         AGENT_GID: ${AGENT_GID:-1000}
     network_mode: service:tailscale
     depends_on: [tailscale]
-    secrets: [authorized_keys]
+    secrets: [authorized_keys, admin_authorized_keys]
     volumes:
       - home:/home/agent
       - workspace:/workspace
@@ -32,6 +32,8 @@ services:
 secrets:
   authorized_keys:
     file: ${SSH_AUTHORIZED_KEYS:?Set SSH_AUTHORIZED_KEYS to an existing public-key file}
+  admin_authorized_keys:
+    file: ${SSH_ADMIN_AUTHORIZED_KEYS:-./no-admin-keys}
 volumes:
   tailnet:
   home:

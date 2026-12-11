@@ -9,9 +9,9 @@ Two Debian 13 amd64 environments, built from one shared runtime:
 
 There is no published common/base image. `VERSION` controls both release tags.
 SSH starts automatically. Sessions use **agent**, **/home/agent**, and **Bash**.
-The daemon starts as root; SSH sessions and entrypoint commands run as agent.
-No password login, root SSH, or permanent sudo grants are configured. Use
-`docker compose exec --user root forge env HOME=/root bash` for deliberate image maintenance;
+The daemon starts as root. Regular SSH sessions and entrypoint commands run as agent.
+SSH uses public keys, and only the optional admin login has sudo. Use
+`docker compose exec --user root forge env HOME=/root bash` for maintenance from the host;
 changes outside persistent mounts disappear on recreation. Add lasting system
 packages to the image or its APT metapackages.
 
@@ -54,6 +54,25 @@ No HTTP server is started by the image.
 `ENGINE=podman ./do/build` uses Podman for builds; the default Compose file is
 specifically Docker/Kata. Podman/krun deployment needs its own runtime validation.
 `./do/run forge` starts a disposable Bash session without keys or SSH.
+
+## Optional admin login
+
+To do maintenance over SSH, add `SSH_ADMIN_AUTHORIZED_KEYS=/absolute/path/to/admin.pub`
+to your Compose `.env` and run `./do/up` again. Use a separate SSH key whose
+private part stays with you. Keep `SSH_AUTHORIZED_KEYS` for the regular
+`agent` login.
+
+```sh
+ssh -i ~/.ssh/id_ed25519_guest_admin admin@<guest-ip>
+sudo -i
+```
+
+`admin` has full sudo inside the guest without a password prompt. Its home is
+`/home/admin` in the container and is separate from the persistent agent home.
+The login is disabled when the admin key file is unset or empty. To disable it
+again, remove the setting and recreate the instance with `./do/up --force-recreate`.
+For `docker run`, mount the public key at `/run/secrets/admin_authorized_keys`.
+The remote Outpost Compose file uses the same setting.
 
 ## Networking and resources
 

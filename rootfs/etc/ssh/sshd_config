@@ -8,10 +8,14 @@ KbdInteractiveAuthentication no
 PermitEmptyPasswords no
 PubkeyAuthentication yes
 AuthenticationMethods publickey
-AllowUsers agent
+AllowUsers agent admin
 AuthorizedKeysFile /etc/ssh/authorized_keys/agent .ssh/authorized_keys
 UsePAM yes
 PrintMotd no
 PrintLastLog no
 AcceptEnv LANG LC_*
 Subsystem sftp internal-sftp
+
+# Admin only accepts keys supplied by the host at deployment.
+Match User admin
+    AuthorizedKeysFile /etc/ssh/authorized_keys/admin

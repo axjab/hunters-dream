@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Root initializes service state; interactive commands always drop to agent.
+# Root initializes service state; commands passed to the entrypoint run as agent.
 set -euo pipefail
 
 initialize_home() {
@@ -16,7 +16,7 @@ initialize_home() {
 }
 
 main() {
-    [[ $(id -u) = 0 ]] || { echo 'Entrypoint requires root; SSH and commands drop to agent.' >&2; exit 1; }
+    [[ $(id -u) = 0 ]] || { echo 'Entrypoint requires root to set up SSH and the agent home.' >&2; exit 1; }
     # Privileged startup must never search agent-writable directories.
     export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
     export HOME=/home/agent
@@ -40,6 +40,11 @@ main() {
             echo 'Mount public keys at /run/secrets/authorized_keys or provision ~/.ssh/authorized_keys.' >&2
             exit 1
         }
+    fi
+    if [[ -s /run/secrets/admin_authorized_keys ]]; then
+        install -m 0644 /run/secrets/admin_authorized_keys /etc/ssh/authorized_keys/admin
+    else
+        rm -f /etc/ssh/authorized_keys/admin
     fi
     install -d -m 0700 /var/lib/ssh
     local algorithm

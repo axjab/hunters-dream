@@ -19,6 +19,7 @@ cleanup() {
 }
 trap cleanup EXIT
 ssh-keygen -q -t ed25519 -N '' -f "$work/client"
+ssh-keygen -q -t ed25519 -N '' -f "$work/admin"
 runtime=()
 if [[ -n ${TEST_RUNTIME:-} ]]; then
     runtime=(--runtime "$TEST_RUNTIME" --mount "type=bind,src=$ROOT/compose/kata-resolv.conf,dst=/etc/resolv.conf,readonly")
@@ -35,7 +36,11 @@ wait_healthy() {
 }
 start() {
     local name=$1 image=$2 home=$3 keys=$4 workspace=$5
-    docker run -d --name "$name" "${runtime[@]}" \
+    local admin_mount=()
+    if [[ ${6:-} == admin ]]; then
+        admin_mount=(--mount "type=bind,src=$work/admin.pub,dst=/run/secrets/admin_authorized_keys,readonly")
+    fi
+    docker run -d --name "$name" "${runtime[@]}" "${admin_mount[@]}" \
         -p 127.0.0.1::22 \
         --mount "type=bind,src=$work/client.pub,dst=/run/secrets/authorized_keys,readonly" \
         --mount "type=volume,src=$home,dst=/home/agent" \
@@ -43,13 +48,29 @@ start() {
         --mount "type=volume,src=$workspace,dst=/workspace" "$image" >/dev/null
     wait_healthy "$name"
 }
+connect_to() {
+    local name=$1 port public_key
+    port=$(docker port "$name" 22/tcp); port=${port##*:}
+    public_key=$(docker exec "$name" cat /var/lib/ssh/ssh_host_ed25519_key.pub)
+    printf '[127.0.0.1]:%s %s\n' "$port" "$public_key" > "$work/known_hosts"
+    ssh_options=(-p "$port" -o BatchMode=yes -o IdentitiesOnly=yes -o IdentityAgent=none
+        -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$work/known_hosts")
+}
+expect_key_rejected() {
+    local key=$1 user=$2 message
+    if message=$(ssh "${ssh_options[@]}" -i "$key" "$user@127.0.0.1" true 2>&1); then
+        echo "Unexpected SSH access for $user" >&2
+        return 1
+    fi
+    [[ $message == *'Permission denied (publickey)'* ]] || { echo "$message" >&2; return 1; }
+}
 for role in outpost forge; do
     image="ghcr.io/axjab/$role:$version"
     name="$prefix-$role"
     home="$name-home"; keys="$name-ssh"; workspace="$name-workspace"
     containers+=("$name" "$name-other")
     volumes+=("$home" "$keys" "$workspace" "$name-other-home" "$name-other-ssh" "$name-other-workspace")
-    start "$name" "$image" "$home" "$keys" "$workspace"
+    start "$name" "$image" "$home" "$keys" "$workspace" admin
     docker exec --user agent "$name" bash -ec '
         test "$(id -un)" = agent
         test "$HOME" = /home/agent
@@ -80,15 +101,16 @@ for role in outpost forge; do
             exit 1
         fi
     '
-    port=$(docker port "$name" 22/tcp); port=${port##*:}
-    # Trust only the key read from this disposable instance through Docker.
-    public_key=$(docker exec "$name" cat /var/lib/ssh/ssh_host_ed25519_key.pub)
-    printf '[127.0.0.1]:%s %s\n' "$port" "$public_key" > "$work/known_hosts"
-    ssh_options=(-i "$work/client" -p "$port" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$work/known_hosts")
-    result=$(ssh "${ssh_options[@]}" agent@127.0.0.1 'printf "%s|%s|%s" "$(id -un)" "$HOME" "$SHELL"')
+    connect_to "$name"
+    result=$(ssh "${ssh_options[@]}" -i "$work/client" agent@127.0.0.1 'printf "%s|%s|%s" "$(id -un)" "$HOME" "$SHELL"')
     [[ $result == 'agent|/home/agent|/bin/bash' ]]
+    result=$(ssh "${ssh_options[@]}" -i "$work/admin" admin@127.0.0.1 'printf "%s|%s|%s" "$(id -un)" "$HOME" "$(sudo -n id -u)"')
+    [[ $result == 'admin|/home/admin|0' ]]
+    expect_key_rejected "$work/client" admin
+    expect_key_rejected "$work/admin" agent
+    ssh "${ssh_options[@]}" -i "$work/client" agent@127.0.0.1 '! sudo -n /usr/bin/id -u'
     # Interactive login must show IP exactly once; noninteractive SSH above was quiet.
-    ssh -tt "${ssh_options[@]}" agent@127.0.0.1 'bash --login -ic "exit"' > "$work/login" 2>&1
+    ssh -tt "${ssh_options[@]}" -i "$work/client" agent@127.0.0.1 'bash --login -ic "exit"' > "$work/login" 2>&1
     [[ $(grep -c '^IP:' "$work/login") == 1 ]]
     if grep -q 'cannot change locale' "$work/login"; then cat "$work/login"; exit 1; fi
     original=$(docker exec "$name" ssh-keygen -lf /var/lib/ssh/ssh_host_ed25519_key.pub)
@@ -99,6 +121,8 @@ for role in outpost forge; do
     [[ $(docker inspect -f '{{.State.ExitCode}}' "$name") != 137 ]]
     docker rm "$name" >/dev/null
     start "$name" "$image" "$home" "$keys" "$workspace"
+    connect_to "$name"
+    expect_key_rejected "$work/admin" admin
     [[ $(docker exec "$name" ssh-keygen -lf /var/lib/ssh/ssh_host_ed25519_key.pub) == "$original" ]]
     docker exec --user agent "$name" bash -lc '
         test "$(cat ~/persistence-test)" = preserve
