@@ -20,6 +20,12 @@ The package bootstrap download was compared to the existing pinned SHA-256:
 The build uses signed APT metadata and fails on missing dependencies, including
 core's gum version constraint (Charm's live amd64 index provides gum 2.0.2). It does not weaken those constraints.
 
+## Compose layout and `do/up`
+
+`compose.yaml` is now the demo and `compose/vms.yaml` the daily-use VMs. Static
+checks, filesystem tests and Compose parsing passed. Neither file has been
+started; the demo and the Kata VMs need a target-host test.
+
 ## Old PRs incorporated
 
 | PR | Implementation in this branch |

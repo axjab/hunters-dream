@@ -15,55 +15,74 @@ SSH uses public keys, and only the optional admin login has sudo. Use
 changes outside persistent mounts disappear on recreation. Add lasting system
 packages to the image or its APT metapackages.
 
-## Build and start locally
+## Everyday commands
 
-Prerequisites: Linux amd64, Docker Engine with Compose v2, a configured `kata`
-runtime, outbound access to package registries, and an existing SSH key pair.
-The repository's APT bootstrap currently supports Debian Trixie amd64 only.
+The `do/` scripts are the main interface to this repository.
+
+| Command | What it does |
+| --- | --- |
+| `./do/build [outpost\|forge\|all]` | Build the versioned images |
+| `./do/up [service]` | Start the demo, building any missing image |
+| `./do/enter [outpost\|forge]` | Open a shell in a demo instance (default `forge`) |
+| `./do/run [outpost\|forge]` | Open a disposable shell, without keys or SSH |
+| `./do/push` | Publish both images (an explicit release step) |
+
+Prerequisites: Linux amd64, Docker Engine with Compose v2, outbound access to
+package registries, and an SSH key pair. The APT bootstrap supports Debian Trixie
+amd64 only.
+
+## Demo
 
 ```sh
 # On the PR branch; master is owned by the repository owner.
 git switch simplify/admin-dev
-printf 'SSH_AUTHORIZED_KEYS=%s\n' "$HOME/.ssh/id_ed25519.pub" > .env
-# Optional: make agent's numeric ownership match your host account.
-printf 'AGENT_UID=%s\nAGENT_GID=%s\n' "$(id -u)" "$(id -g)" >> .env
+./do/build
 ./do/up
+ssh -p 2201 agent@127.0.0.1   # outpost
+ssh -p 2202 agent@127.0.0.1   # forge
+docker compose down           # stop; add -v to also discard the demo's data
 ```
 
-Change the public-key path if necessary. `authorized_keys` may contain multiple
-public keys. Never supply a private key. The Compose secret is a mounted file,
-not an encrypted secret store. A missing/empty key file prevents SSH startup.
-For manual `docker run`, mount it read-only at `/run/secrets/authorized_keys`.
-An existing `~/.ssh/authorized_keys` is also supported (normal SSH permissions apply).
+The demo (`compose.yaml`) uses ordinary Docker, named volumes and loopback ports.
+SSH accepts `~/.ssh/id_ed25519.pub`. To use another public-key file, set
+`SSH_AUTHORIZED_KEYS` to its absolute path in `.env`. Never supply a private key.
+The Compose secret is a mounted file, not an encrypted secret store.
+
+HTTP is published as outpost `38080 -> 8080` and forge `48080 -> 8080`. Your
+application must listen on `0.0.0.0:8080` inside the guest. No HTTP server is
+started by the image.
+
+`./do/up` does not rebuild an existing image. Run `./do/build` after a change,
+then `./do/up`. Set `RUNTIME=kata` to run the demo as microVMs.
+`ENGINE=podman ./do/build` uses Podman for builds only.
+
+## Daily-use VMs
+
+`compose/vms.yaml` runs two `forge` guests, `workshop` and `vlab`, under the
+`kata` runtime, with homes bound from `/home/workshop` and `/home/vlab`.
 
 ```sh
-docker compose ps
-ssh agent@"$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$(docker compose ps -q forge)")"
-# Or enter without SSH:
-./do/enter forge
+./do/build forge
+sudo mkdir -p /home/workshop /home/vlab
+cp ~/.ssh/id_ed25519.pub compose/authorized_keys
+docker compose -f compose/vms.yaml up -d
+ssh agent@"$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' workshop)"
 ```
 
-Direct bridge-IP access is for the local Linux Docker host; IPs can change after
-recreation. No host SSH port is needed there. For a remote Docker host, use a
-trusted tunnel, an explicit loopback SSH publication, or the optional Tailnet
-setup below. HTTP is published on loopback: outpost `18080 -> 8080`, forge
-`28080 -> 8080`. Your application must listen on `0.0.0.0:8080` inside the guest.
-No HTTP server is started by the image.
-
-`./do/build [outpost|forge|all]` builds versioned images without starting services.
-`ENGINE=podman ./do/build` uses Podman for builds; the default Compose file is
-specifically Docker/Kata. Podman/krun deployment needs its own runtime validation.
-`./do/run forge` starts a disposable Bash session without keys or SSH.
+SSH uses the guest's bridge IP, which works from the Docker host and can change
+after recreation. A populated home must be owned by the agent's UID and GID
+(default `1000:1000`). For other numbers, build with
+`AGENT_UID=<uid> AGENT_GID=<gid> ./do/build forge`.
 
 ## Optional admin login
 
 To do maintenance over SSH, add `SSH_ADMIN_AUTHORIZED_KEYS=/absolute/path/to/admin.pub`
-to your Compose `.env` and run `./do/up --force-recreate`. Use a separate SSH key whose
+to `.env` (demo only) and run `./do/up --force-recreate`. Use a separate SSH key whose
 private part stays with you. Keep `SSH_AUTHORIZED_KEYS` for the regular
 `agent` login.
 
 ```sh
-ssh -i ~/.ssh/id_ed25519_guest_admin admin@<guest-ip>
+ssh -i ~/.ssh/id_ed25519_guest_admin -p 2202 admin@127.0.0.1
 sudo -i
 ```
 
@@ -77,22 +96,23 @@ recreating its services with `up -d --build --force-recreate`.
 
 ## Networking and resources
 
-The local Compose file gives each instance a separate bridge and binds
-`compose/kata-resolv.conf` read-only onto `/etc/resolv.conf`. This applies the
+Both Compose files give each instance a separate bridge and bind
+`compose/kata-resolv.conf` onto `/etc/resolv.conf`. This applies the
 previously tested workaround for an unreachable Docker `127.0.0.11` DNS stub in
 Kata. Resolvers must be reachable from your host/VPN; replace them with your LAN
 resolvers for private domains. DNS configuration cannot fix host firewall,
 routing or VPN policy failures. Direct DNS also bypasses Docker service-name
 resolution. This choice belongs in the Kata deployment, not in the image.
 
-`cpus: 3` is a workload CPU quota, not a guaranteed guest vCPU count.
-`mem_limit: 2g` limits container memory; allow extra host memory for Kata.
-Adjust each service independently. Apply changes with `./do/up`.
+`cpus` is a workload CPU quota, not a guaranteed guest vCPU count.
+`mem_limit` limits container memory; allow extra host memory for Kata.
+Adjust each service independently. Apply changes with the same `up` command.
 
 ## Persistent state and bind mounts
 
-Each service has its own named volumes for `/home/agent`, `/workspace`, and
-`/var/lib/ssh`. The home retains AI login/session data and user-installed tools;
+Each demo service has its own named volumes for `/home/agent`, `/workspace`, and
+`/var/lib/ssh`. The daily-use VMs bind their homes from the host and keep only
+`/var/lib/ssh` in a named volume, so keep work under the home. The home retains AI login/session data and user-installed tools;
 the SSH volume retains the server fingerprint. Do not share SSH state volumes
 between instances. AI binaries live in `/usr/local/bin`, so a home mount cannot
 hide them. The build records their versions and hashes in

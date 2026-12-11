@@ -1,6 +1,36 @@
 #!/usr/bin/env bash
+# Start the outpost and forge demo (compose.yaml).
 set -euo pipefail
-cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
-export IMAGE_VERSION
-IMAGE_VERSION=$(< VERSION)
-exec docker compose up -d --build "$@"
+
+ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+readonly ROOT
+
+main() {
+    select_image_version
+    create_missing_images
+    start_demo "$@"
+}
+
+select_image_version() {
+    IMAGE_VERSION=$(< "$ROOT/VERSION")
+    export IMAGE_VERSION
+}
+
+create_missing_images() {
+    # Existing images are left alone, so the demo never replaces your VMs' image.
+    local role
+    for role in outpost forge; do
+        if ! docker image inspect "ghcr.io/axjab/$role:$IMAGE_VERSION" >/dev/null 2>&1; then
+            ENGINE=docker "$ROOT/do/build" "$role"
+        fi
+    done
+}
+
+start_demo() {
+    cd -- "$ROOT"
+    exec docker compose up -d "$@"
+}
+
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
+    main "$@"
+fi

@@ -1,0 +1,93 @@
+# MicroVM environments
+#
+# vlab: for work
+# workshop: for everything else
+#
+# TODO: next time: evaluate Podman + krun.
+#
+# Build the image first:            ./do/build forge
+# Put your SSH public key in:       compose/authorized_keys
+# Apply configuration changes with: docker compose -f compose/vms.yaml up -d
+
+name: vms   # Keeps volume names stable wherever this file is run from.
+
+x-common: &common
+  image: ghcr.io/axjab/forge:0.3.0   # Built locally, not published.
+  runtime: kata               # Requires the host's "kata" runtime to be configured.
+  dns: [1.1.1.1, 9.9.9.9]     # DNS resolvers
+  stdin_open: true
+  tty: true
+  restart: unless-stopped
+  secrets: [authorized_keys]  # SSH public keys allowed to log in as agent.
+
+  healthcheck:
+    # Check for an SSH banner inside the guest without logging in.
+    test: ["CMD", "bash", "-ec", 'exec 3<>/dev/tcp/127.0.0.1/22; read -r banner <&3; [[ "$$banner" == SSH-* ]]']
+    start_period: 30s
+    interval: 30s
+    timeout: 5s
+    retries: 3
+
+networks:
+  workshop: { driver: bridge }
+  vlab:     { driver: bridge }
+
+secrets:
+  authorized_keys:
+    file: ./authorized_keys
+
+# SSH host keys, so each guest keeps its identity when recreated.
+volumes:
+  workshop-ssh:
+  vlab-ssh:
+
+services:
+  workshop:
+    <<: *common
+    container_name: workshop
+    hostname: workshop
+    networks: [workshop]
+    ports: [127.0.0.1:18080:8080] # HTTP
+
+    # Persistent agent home. The host directory must already exist.
+    volumes:
+      - ./kata-resolv.conf:/etc/resolv.conf
+      - type: bind
+        source: /home/workshop
+        target: /home/agent
+        bind:
+          create_host_path: false
+      - workshop-ssh:/var/lib/ssh
+
+    # Workload CPU quota, expressed in CPU cores.
+    # Actual VM vCPU count depends on Kata configuration.
+    cpus: 3
+
+    # Container memory limit.
+    # Allow additional host memory for the guest OS and virtualization overhead.
+    mem_limit: 2g
+
+  vlab:
+    <<: *common
+    container_name: vlab
+    hostname: vlab
+    networks: [vlab]              # Dedicated bridge network
+    ports: [127.0.0.1:28080:8080] # HTTP
+
+    # Persistent agent home. The host directory must already exist.
+    volumes:
+      - ./kata-resolv.conf:/etc/resolv.conf
+      - type: bind
+        source: /home/vlab
+        target: /home/agent
+        bind:
+          create_host_path: false
+      - vlab-ssh:/var/lib/ssh
+
+    # Workload CPU quota, expressed in CPU cores.
+    # Actual VM vCPU count depends on Kata configuration.
+    cpus: 3
+
+    # Container memory limit.
+    # Allow additional host memory for the guest OS and virtualization overhead.
+    mem_limit: 2g
