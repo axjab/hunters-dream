@@ -2,9 +2,27 @@
 # Root initializes service state; commands passed to the entrypoint run as agent.
 set -euo pipefail
 
+main() {
+    require_root
+    prepare_agent_environment
+    prepare_agent_home
+    prepare_workspace
+    run_requested_command_as_agent "$@"
+    validate_ssh_arguments "$@"
+    prepare_ssh_directories
+    configure_agent_ssh_access
+    configure_admin_ssh_access
+    create_missing_ssh_host_keys
+    validate_ssh_configuration
+    start_ssh_server
+}
+
 initialize_home() {
     local home=$1 skel=$2
-    [[ -d "$home" && ! -L "$home" ]] || { echo "Expected a home directory: $home" >&2; return 1; }
+    if [[ ! -d "$home" || -L "$home" ]]; then
+        echo "Expected a home directory: $home" >&2
+        return 1
+    fi
     if [[ -z $(find "$home" -mindepth 1 -maxdepth 1 -print -quit) ]]; then
         chown agent:agent "$home"
         runuser -u agent -- cp -R -- "$skel/." "$home/"
@@ -15,37 +33,73 @@ initialize_home() {
     fi
 }
 
-main() {
-    [[ $(id -u) = 0 ]] || { echo 'Entrypoint requires root to set up SSH and the agent home.' >&2; exit 1; }
+require_root() {
+    if [[ $(id -u) != 0 ]]; then
+        echo 'Entrypoint requires root to set up SSH and the agent home.' >&2
+        exit 1
+    fi
+}
+
+prepare_agent_environment() {
     # Privileged startup must never search agent-writable directories.
     export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
     export HOME=/home/agent
+}
+
+prepare_agent_home() {
     initialize_home "$HOME" /etc/environments/skel
+}
+
+prepare_workspace() {
     # Only an empty workspace can have its mount ownership initialized.
     if [[ -d /workspace && -z $(find /workspace -mindepth 1 -maxdepth 1 -print -quit) ]]; then
         chown agent:agent /workspace
     fi
+}
+
+run_requested_command_as_agent() {
     if [[ ${1:-sshd} != sshd ]]; then
         exec runuser -u agent -- env PATH="$HOME/.local/bin:$HOME/.opencode/bin:$PATH" "$@"
     fi
-    [[ $# -le 1 ]] || { echo 'Use sshd without additional arguments.' >&2; exit 1; }
+}
+
+validate_ssh_arguments() {
+    if [[ $# -gt 1 ]]; then
+        echo 'Use sshd without additional arguments.' >&2
+        exit 1
+    fi
+}
+
+prepare_ssh_directories() {
     install -d -m 0755 /run/sshd /etc/ssh/authorized_keys
+}
+
+configure_agent_ssh_access() {
     # The key secret is public information. Copy it to a root-owned fixed path.
     if [[ -f /run/secrets/authorized_keys ]]; then
-        [[ -s /run/secrets/authorized_keys ]] || { echo 'authorized_keys is empty' >&2; exit 1; }
+        if [[ ! -s /run/secrets/authorized_keys ]]; then
+            echo 'authorized_keys is empty' >&2
+            exit 1
+        fi
         install -m 0644 /run/secrets/authorized_keys /etc/ssh/authorized_keys/agent
     else
         rm -f /etc/ssh/authorized_keys/agent
-        [[ -s "$HOME/.ssh/authorized_keys" ]] || {
+        if [[ ! -s "$HOME/.ssh/authorized_keys" ]]; then
             echo 'Mount public keys at /run/secrets/authorized_keys or provision ~/.ssh/authorized_keys.' >&2
             exit 1
-        }
+        fi
     fi
+}
+
+configure_admin_ssh_access() {
     if [[ -s /run/secrets/admin_authorized_keys ]]; then
         install -m 0644 /run/secrets/admin_authorized_keys /etc/ssh/authorized_keys/admin
     else
         rm -f /etc/ssh/authorized_keys/admin
     fi
+}
+
+create_missing_ssh_host_keys() {
     install -d -m 0700 /var/lib/ssh
     local algorithm
     for algorithm in ed25519 rsa; do
@@ -53,7 +107,16 @@ main() {
             ssh-keygen -q -t "$algorithm" -N '' -f "/var/lib/ssh/ssh_host_${algorithm}_key"
         fi
     done
+}
+
+validate_ssh_configuration() {
     /usr/sbin/sshd -t
+}
+
+start_ssh_server() {
     exec /usr/sbin/sshd -D -e
 }
-if [[ ${BASH_SOURCE[0]} == "$0" ]]; then main "$@"; fi
+
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
+    main "$@"
+fi
