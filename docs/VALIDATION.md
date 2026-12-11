@@ -13,7 +13,7 @@ Implemented on the PR branch; not deployed to the user's host and not published.
 The package bootstrap download was compared to the existing pinned SHA-256:
 `87b6108f3f8ff8d385213fecfe1c4fbb1c3632aa0699f489d5a1a7573f53de6e`.
 The build uses signed APT metadata and fails on missing dependencies, including
-core's gum version constraint. It does not weaken those constraints.
+core's gum version constraint (Charm's live amd64 index provides gum 2.0.2). It does not weaken those constraints.
 
 ## Old PRs incorporated
 

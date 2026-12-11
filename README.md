@@ -11,7 +11,7 @@ There is no published common/base image. `VERSION` controls both release tags.
 SSH starts automatically. Sessions use **agent**, **/home/agent**, and **Bash**.
 The daemon starts as root; SSH sessions and entrypoint commands run as agent.
 No password login, root SSH, or permanent sudo grants are configured. Use
-`docker compose exec --user root forge bash` for deliberate image maintenance;
+`docker compose exec --user root forge env HOME=/root bash` for deliberate image maintenance;
 changes outside persistent mounts disappear on recreation. Add lasting system
 packages to the image or its APT metapackages.
 

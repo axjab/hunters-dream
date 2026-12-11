@@ -17,6 +17,8 @@ initialize_home() {
 
 main() {
     [[ $(id -u) = 0 ]] || { echo 'Entrypoint requires root; SSH and commands drop to agent.' >&2; exit 1; }
+    # Privileged startup must never search agent-writable directories.
+    export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
     export HOME=/home/agent
     initialize_home "$HOME" /etc/environments/skel
     # Only an empty workspace can have its mount ownership initialized.
@@ -24,7 +26,7 @@ main() {
         chown agent:agent /workspace
     fi
     if [[ ${1:-sshd} != sshd ]]; then
-        exec runuser -u agent -- "$@"
+        exec runuser -u agent -- env PATH="$HOME/.local/bin:$HOME/.opencode/bin:$PATH" "$@"
     fi
     [[ $# -le 1 ]] || { echo 'Use sshd without additional arguments.' >&2; exit 1; }
     install -d -m 0755 /run/sshd /etc/ssh/authorized_keys

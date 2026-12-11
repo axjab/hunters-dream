@@ -5,7 +5,7 @@ ARG AGENT_UID=1000
 ARG AGENT_GID=1000
 ENV LANG=en_CA.UTF-8 HOME=/home/agent \
     NPM_CONFIG_PREFIX=/home/agent/.local \
-    PATH=/home/agent/.local/bin:/home/agent/.opencode/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+    PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
 # Prevent package postinst scripts starting services or creating a shared identity.
 RUN printf '#!/bin/sh\nexit 101\n' > /usr/sbin/policy-rc.d && chmod 0755 /usr/sbin/policy-rc.d
