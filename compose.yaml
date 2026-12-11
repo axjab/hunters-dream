@@ -1,11 +1,64 @@
+# Test and demo instances of both images. For daily-use VMs, see compose/vms.yaml.
+#
+#   ./do/up            start both (builds missing images)
+#   ./do/enter forge   open a shell
+#
+# Ordinary Docker by default; RUNTIME=kata ./do/up tries them as microVMs.
+
+name: hunters-dream-demo
+
+x-common: &common
+  runtime: ${RUNTIME:-runc}
+  pull_policy: never    # Run exactly what do/build produced.
+  stdin_open: true
+  tty: true
+  secrets: [authorized_keys, admin_authorized_keys]
+  cpus: 2
+  mem_limit: 2g
+
 services:
   outpost:
-    image: ghcr.io/axjab/outpost:0.2.3
-    container_name: outpost
+    <<: *common
+    image: ghcr.io/axjab/outpost:${IMAGE_VERSION:-local}
     hostname: outpost
+    networks: [outpost]
+    ports:
+      - 127.0.0.1:2201:22      # SSH
+      - 127.0.0.1:38080:8080   # HTTP
     volumes:
-      - ./.home:/home/a
+      - outpost-home:/home/agent
+      - outpost-workspace:/workspace
+      - outpost-ssh:/var/lib/ssh
+      - ./compose/kata-resolv.conf:/etc/resolv.conf:ro
 
-    # keep input open
-    stdin_open: true
-    tty: true
+  forge:
+    <<: *common
+    image: ghcr.io/axjab/forge:${IMAGE_VERSION:-local}
+    hostname: forge
+    networks: [forge]
+    ports:
+      - 127.0.0.1:2202:22      # SSH
+      - 127.0.0.1:48080:8080   # HTTP
+    volumes:
+      - forge-home:/home/agent
+      - forge-workspace:/workspace
+      - forge-ssh:/var/lib/ssh
+      - ./compose/kata-resolv.conf:/etc/resolv.conf:ro
+
+networks:
+  outpost: {driver: bridge}
+  forge: {driver: bridge}
+
+secrets:
+  authorized_keys:
+    file: ${SSH_AUTHORIZED_KEYS:-${HOME}/.ssh/id_ed25519.pub}
+  admin_authorized_keys:
+    file: ${SSH_ADMIN_AUTHORIZED_KEYS:-./compose/no-admin-keys}
+
+volumes:
+  outpost-home:
+  outpost-workspace:
+  outpost-ssh:
+  forge-home:
+  forge-workspace:
+  forge-ssh:

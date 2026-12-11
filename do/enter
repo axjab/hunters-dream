@@ -1,2 +1,5 @@
-#!/bin/bash
-docker compose exec outpost bash
+#!/usr/bin/env bash
+set -euo pipefail
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
+case ${1:-forge} in outpost|forge) role=${1:-forge};; *) echo 'Usage: do/enter [outpost|forge]' >&2; exit 2;; esac
+exec docker compose exec --user agent "$role" bash --login

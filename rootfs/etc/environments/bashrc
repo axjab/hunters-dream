@@ -1,0 +1,15 @@
+# Debian loads /etc/bash.bashrc in both interactive login and non-login shells.
+case $- in *i*) ;; *) return ;; esac
+[ -z "${ENVIRONMENT_SHELL_LOADED:-}" ] || return
+ENVIRONMENT_SHELL_LOADED=1
+. /etc/profile.d/50-environment.sh
+HISTCONTROL=ignoreboth
+shopt -s histappend checkwinsize
+if [ -r /usr/share/bash-completion/bash_completion ]; then
+    . /usr/share/bash-completion/bash_completion
+fi
+if [ -t 1 ]; then
+    if command -v fastfetch >/dev/null 2>&1; then fastfetch; fi
+    # Always visible even when the user's Fastfetch config omits its IP module.
+    printf 'IP: %s\n' "$(hostname -I)"
+fi
