@@ -4,9 +4,9 @@ Status: planning only. The repository owner alone modifies or merges master.
 
 ## Outcome
 
-Publish two Debian Trixie images using temporary role names admin and dev.
+Publish two Debian Trixie images with the role names outpost and dev.
 One Dockerfile shares an internal stage. One VERSION drives both outputs.
-admin includes core without core-dev. dev includes core-dev.
+outpost is for remote administration and includes core without core-dev. dev includes core-dev.
 Both include Claude Code, OpenCode and a working SSH service.
 Interactive sessions use agent, /bin/bash and /home/agent.
 Interactive login shows current IP addresses. DNS works on first boot.
@@ -16,7 +16,7 @@ Tailscale is optional for remote administration.
 
 - [x] Create this replacement branch from master and record the disposition of the old PR stack.
 - [ ] 1. Replace obsolete agent instructions, build targets and release naming with the two-role contract. Port rootfs layout, explicit file permissions, build-context exclusions and useful tests from the old branches. Use one shared runtime tree. Remove stale duplicate documents and cold-host provisioning from the image project.
-- [ ] 2. Build a minimal runnable common environment using signed APT sources and the published core dependencies. Verify the gum version constraint resolves against configured repositories. Add core-dev only in dev. Keep Node/npm in dev unless an inspected admin dependency requires it. Measure the installed package closure and image size.
+- [ ] 2. Build a minimal runnable common environment using signed APT sources and the published core dependencies. Verify the gum version constraint resolves against configured repositories. Add core-dev only in dev. Keep Node/npm in dev unless an inspected outpost dependency requires it. Measure the installed package closure and image size.
 - [ ] 3. Establish agent with a stable UID/GID, Bash and /home/agent. Implement idempotent fresh-home initialization. Preserve existing home contents. Document host bind-mount ownership and diagnose unwritable homes. Select sudo privileges explicitly rather than inheriting the old sudoedit proposal.
 - [ ] 4. Implement automatic OpenSSH startup, injected authorized public keys, unique persistent per-instance host keys, configuration validation and foreground logging. Service startup uses required privileges; login and AI processes run as agent. Add a bounded SSH health check. Verify actual authenticated SSH as well as the banner probe.
 - [ ] 5. Bake both AI applications outside the mountable home using verified upstream installation methods and recorded versions. Persist user authentication and user-installed tools under the home. Verify both commands with a fresh mounted home.
@@ -46,7 +46,7 @@ Closing a predecessor PR records supersession; it does not mean its changes were
 
 ## Acceptance matrix
 
-- Fresh admin and dev start SSH without runtime package installation.
+- Fresh outpost and dev start SSH without runtime package installation.
 - SSH login reports agent, /home/agent and /bin/bash.
 - DNS resolves and HTTPS succeeds on the intended deployment runtime.
 - Both AI commands execute with a mounted home; authentication survives recreation.
@@ -54,7 +54,7 @@ Closing a predecessor PR records supersession; it does not mean its changes were
 - Noninteractive SSH produces only the requested command output.
 - Home files and SSH host fingerprints survive recreation.
 - Independently initialized instances have distinct host identities.
-- admin has core and lacks core-dev; dev has core-dev.
+- outpost has core and lacks core-dev; dev has core-dev.
 - Container shutdown terminates services cleanly.
 - Optional Tailscale enrollment survives recreation and provides intended connectivity.
 - Migration preserves user data and rollback is documented and tested.
