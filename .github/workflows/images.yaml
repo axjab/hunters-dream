@@ -1,0 +1,21 @@
+name: Image acceptance
+on:
+  pull_request:
+  push:
+    branches: [simplify/admin-dev]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Shell checks
+        run: tests/check.sh && tests/test-runtime.sh
+      - name: Build both images
+        run: do/build
+      - name: Test startup, SSH and persistence
+        run: tests/smoke-images.sh
+# No publishing or master writes. Kata and Tailnet checks run on the target host.

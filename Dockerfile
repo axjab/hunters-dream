@@ -1,70 +1,65 @@
-# OUTPOST
+# syntax=docker/dockerfile:1
+FROM node:26-trixie-slim AS node
+FROM debian:trixie-slim AS common
+ARG AGENT_UID=1000
+ARG AGENT_GID=1000
+ENV LANG=en_CA.UTF-8 HOME=/home/agent \
+    NPM_CONFIG_PREFIX=/home/agent/.local \
+    PATH=/home/agent/.local/bin:/home/agent/.opencode/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
-# Node.js source
-FROM node:26-slim AS node
-# Operating system
-FROM debian:trixie-slim
+# Prevent package postinst scripts starting services or creating a shared identity.
+RUN printf '#!/bin/sh\nexit 101\n' > /usr/sbin/policy-rc.d && chmod 0755 /usr/sbin/policy-rc.d
+COPY build/setup-apt.sh /tmp/setup-apt.sh
+RUN /bin/bash /tmp/setup-apt.sh && rm /tmp/setup-apt.sh
 
-ENV EDITOR=hx
-ENV VISUAL=hx
+# core is authoritative for common dependencies; fail if its version is too old.
+RUN apt-get --error-on=any update \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends core tini unzip vim-tiny \
+    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' core)" ge 1.2.0 \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --gid "$AGENT_GID" agent \
+    && useradd --uid "$AGENT_UID" --gid "$AGENT_GID" --create-home --shell /bin/bash agent \
+    && passwd -d agent \
+    && printf 'en_CA.UTF-8 UTF-8\nen_US.UTF-8 UTF-8\n' > /etc/locale.gen \
+    && locale-gen \
+    && rm -f /etc/ssh/ssh_host_* \
+    && truncate -s 0 /etc/machine-id \
+    && rm -f /var/lib/dbus/machine-id
 
-# Import Node.js and npm from official image
+# The installers use a temporary unprivileged home; only binaries enter the image.
+COPY build/install-agents.sh /tmp/install-agents.sh
+RUN /bin/bash /tmp/install-agents.sh && rm /tmp/install-agents.sh
+COPY rootfs/ /
+COPY VERSION /usr/share/environments/version
+RUN find /etc/environments /usr/share/environments -type d -exec chmod 0755 {} + \
+    && find /etc/environments /usr/share/environments -type f -exec chmod 0644 {} + \
+    && chmod 0755 / /etc /etc/profile.d /usr /usr/local /usr/local/bin /usr/share \
+    && chmod 1777 /tmp \
+    && chmod 0755 /usr/local/bin/environment-entrypoint /usr/local/bin/environment-health \
+    && chmod 0644 /etc/ssh/sshd_config /etc/profile.d/50-environment.sh \
+    && chmod 0444 /usr/share/environments/version \
+    && printf '\n. /etc/environments/bashrc\n' >> /etc/bash.bashrc \
+    && find /home/agent -mindepth 1 -delete \
+    && install -d -o agent -g agent /workspace \
+    && install -d -m 0700 /var/lib/ssh
+WORKDIR /home/agent
+EXPOSE 22 8080
+# PID 1 reaps children and forwards termination to sshd and session processes.
+ENTRYPOINT ["/usr/bin/tini", "-g", "--", "/usr/local/bin/environment-entrypoint"]
+CMD ["sshd"]
+HEALTHCHECK --interval=10s --timeout=5s --start-period=10s --retries=3 CMD ["/usr/local/bin/environment-health"]
+
+FROM common AS outpost
+ENV IMAGE_ROLE=outpost EDITOR=vi VISUAL=vi
+
+FROM common AS forge
+ENV IMAGE_ROLE=forge EDITOR=hx VISUAL=hx
 COPY --from=node /usr/local/ /usr/local/
-COPY VERSION /usr/share/outpost/version
+RUN apt-get --error-on=any update \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends core-dev \
+    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' core-dev)" ge 0.1.0 \
+    && rm -rf /var/lib/apt/lists/* \
+    && command -v hx && command -v gh && command -v glab
 
-# Shell defaults and files used to initialize an empty home volume
-COPY etc/bash.d/10-debian-default.sh /etc/bash.d/10-debian-default.sh
-COPY etc/bash.d/90-outpost.sh /etc/bash.d/90-outpost.sh
-COPY default_bash_logout.sh /etc/outpost/skel/.bash_logout
-COPY skel/.bashrc /etc/outpost/skel/.bashrc
-COPY etc/profile.d/00-outpost-profile.sh /etc/profile.d/00-outpost-profile.sh
-COPY bin/outpost-entrypoint /usr/local/bin/outpost-entrypoint
-
-COPY dep/nb.sh /tmp/nb-install.sh
-COPY bin/outpost-kindling-status /tmp/outpost-kindling-status
-COPY lib/outpost-kindling/common.sh /tmp/outpost-kindling-common.sh
-COPY etc/outpost/kindling.d/ /tmp/kindling.d/
-
-RUN set -eu; \
-    useradd --create-home --user-group --shell /bin/bash a; \
-    install -D -m 0755 /tmp/outpost-kindling-status /usr/local/bin/outpost-kindling-status; \
-    install -D -m 0644 /tmp/outpost-kindling-common.sh /usr/lib/outpost-kindling/common.sh; \
-    install -d -m 0755 /etc/bash.d /etc/outpost/kindling.d; \
-    install -m 0644 /tmp/kindling.d/*.check /etc/outpost/kindling.d/; \
-    chmod 0444 /usr/share/outpost/version; \
-    rm -rf /tmp/outpost-kindling-status /tmp/outpost-kindling-common.sh /tmp/kindling.d
-
-# can this be divided into multiple RUN directives with one comment each?
-RUN set -eu; \
-    export DEBIAN_FRONTEND=noninteractive; \
-    apt-get update; \
-    apt-get install -y --no-install-recommends ca-certificates curl sudo; \
-    printf '%s\n' 'a ALL=(root) NOPASSWD: /usr/bin/apt, /usr/bin/apt-get' \
-        > /etc/sudoers.d/outpost-apt; \
-    chmod 0440 /etc/sudoers.d/outpost-apt; \
-    installer=$(mktemp); \
-    curl -q --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
-        --connect-timeout 10 --max-time 60 \
-        --output "$installer" https://apt.alj.cx/install; \
-    printf '%s  %s\n' '87b6108f3f8ff8d385213fecfe1c4fbb1c3632aa0699f489d5a1a7573f53de6e' "$installer" | sha256sum -c -; \
-    chmod 0644 "$installer"; \
-    printf '%s\n' 'a ALL=(root) NOPASSWD: /usr/bin/flock -w 30 /run/pkg-cli-install.lock /bin/sh -s -- /tmp/pkg-cli-bootstrap.*' \
-        > /etc/sudoers.d/outpost-bootstrap; \
-    chmod 0440 /etc/sudoers.d/outpost-bootstrap; \
-    visudo -cf /etc/sudoers; \
-    runuser -u a -- /bin/sh "$installer"; \
-    rm -f "$installer" /etc/sudoers.d/outpost-bootstrap /run/pkg-cli-install.lock; \
-    apt-get install -y --no-install-recommends core; \
-    /bin/sh /tmp/nb-install.sh; \
-    rm -f /tmp/nb-install.sh; \
-    mkdir -p /etc/outpost/skel/.config; \
-    chmod 0755 /usr/local/bin/outpost-entrypoint; \
-    printf '\n# Load Outpost interactive Bash scripts.\nfor script in /etc/bash.d/*.sh; do\n    [ -r "$script" ] && . "$script"\ndone\n' >> /etc/bash.bashrc; \
-    find /home/a -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +; \
-    rm -rf /var/lib/apt/lists/*
-
-USER a
-WORKDIR /home/a
-
-ENTRYPOINT ["/usr/local/bin/outpost-entrypoint"]
-CMD ["/bin/bash", "--login"]
+# A plain docker build produces the lighter remote image.
+FROM outpost AS default

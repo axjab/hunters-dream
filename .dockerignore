@@ -1,0 +1,7 @@
+**
+!Dockerfile
+!VERSION
+!build/
+!build/**
+!rootfs/
+!rootfs/**

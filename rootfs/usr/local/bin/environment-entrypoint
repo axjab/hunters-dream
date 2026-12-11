@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Root initializes service state; interactive commands always drop to agent.
+set -euo pipefail
+
+initialize_home() {
+    local home=$1 skel=$2
+    [[ -d "$home" && ! -L "$home" ]] || { echo "Expected a home directory: $home" >&2; return 1; }
+    if [[ -z $(find "$home" -mindepth 1 -maxdepth 1 -print -quit) ]]; then
+        chown agent:agent "$home"
+        runuser -u agent -- cp -R -- "$skel/." "$home/"
+    fi
+    if ! runuser -u agent -- test -w "$home"; then
+        echo "Home is not writable by agent ($(id -u agent):$(id -g agent)): $home. Fix bind ownership or rebuild with AGENT_UID/AGENT_GID." >&2
+        return 1
+    fi
+}
+
+main() {
+    [[ $(id -u) = 0 ]] || { echo 'Entrypoint requires root; SSH and commands drop to agent.' >&2; exit 1; }
+    export HOME=/home/agent
+    initialize_home "$HOME" /etc/environments/skel
+    # Only an empty workspace can have its mount ownership initialized.
+    if [[ -d /workspace && -z $(find /workspace -mindepth 1 -maxdepth 1 -print -quit) ]]; then
+        chown agent:agent /workspace
+    fi
+    if [[ ${1:-sshd} != sshd ]]; then
+        exec runuser -u agent -- "$@"
+    fi
+    [[ $# -le 1 ]] || { echo 'Use sshd without additional arguments.' >&2; exit 1; }
+    install -d -m 0755 /run/sshd /etc/ssh/authorized_keys
+    # The key secret is public information. Copy it to a root-owned fixed path.
+    if [[ -f /run/secrets/authorized_keys ]]; then
+        [[ -s /run/secrets/authorized_keys ]] || { echo 'authorized_keys is empty' >&2; exit 1; }
+        install -m 0644 /run/secrets/authorized_keys /etc/ssh/authorized_keys/agent
+    else
+        rm -f /etc/ssh/authorized_keys/agent
+        [[ -s "$HOME/.ssh/authorized_keys" ]] || {
+            echo 'Mount public keys at /run/secrets/authorized_keys or provision ~/.ssh/authorized_keys.' >&2
+            exit 1
+        }
+    fi
+    install -d -m 0700 /var/lib/ssh
+    local algorithm
+    for algorithm in ed25519 rsa; do
+        if [[ ! -f /var/lib/ssh/ssh_host_${algorithm}_key ]]; then
+            ssh-keygen -q -t "$algorithm" -N '' -f "/var/lib/ssh/ssh_host_${algorithm}_key"
+        fi
+    done
+    /usr/sbin/sshd -t
+    exec /usr/sbin/sshd -D -e
+}
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then main "$@"; fi

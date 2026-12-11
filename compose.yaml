@@ -1,11 +1,69 @@
+# Local Kata instances. Set SSH_AUTHORIZED_KEYS to an existing public-key file.
+# docker compose --env-file .env up -d --build
+x-common: &common
+  runtime: kata
+  restart: unless-stopped
+  stdin_open: true
+  tty: true
+  secrets: [authorized_keys]
+  cpus: 3               # Workload CPU quota; VM vCPU allocation is runtime-dependent.
+  mem_limit: 2g         # Container limit; budget additional host memory for Kata.
+
 services:
   outpost:
-    image: ghcr.io/axjab/outpost:0.2.3
-    container_name: outpost
+    <<: *common
+    image: ghcr.io/axjab/outpost:${IMAGE_VERSION:-local}
+    build:
+      context: .
+      target: outpost
+      args:
+        AGENT_UID: ${AGENT_UID:-1000}
+        AGENT_GID: ${AGENT_GID:-1000}
     hostname: outpost
+    networks: [outpost]
+    ports: ["127.0.0.1:18080:8080"]
     volumes:
-      - ./.home:/home/a
+      - outpost-home:/home/agent
+      - outpost-workspace:/workspace
+      - outpost-ssh:/var/lib/ssh
+      - type: bind
+        source: ./compose/kata-resolv.conf
+        target: /etc/resolv.conf
+        read_only: true
+        bind: {create_host_path: false}
 
-    # keep input open
-    stdin_open: true
-    tty: true
+  forge:
+    <<: *common
+    image: ghcr.io/axjab/forge:${IMAGE_VERSION:-local}
+    build:
+      context: .
+      target: forge
+      args:
+        AGENT_UID: ${AGENT_UID:-1000}
+        AGENT_GID: ${AGENT_GID:-1000}
+    hostname: forge
+    networks: [forge]
+    ports: ["127.0.0.1:28080:8080"]
+    volumes:
+      - forge-home:/home/agent
+      - forge-workspace:/workspace
+      - forge-ssh:/var/lib/ssh
+      - type: bind
+        source: ./compose/kata-resolv.conf
+        target: /etc/resolv.conf
+        read_only: true
+        bind: {create_host_path: false}
+
+networks:
+  outpost: {driver: bridge}
+  forge: {driver: bridge}
+secrets:
+  authorized_keys:
+    file: ${SSH_AUTHORIZED_KEYS:?Set SSH_AUTHORIZED_KEYS to an existing public-key file}
+volumes:
+  outpost-home:
+  outpost-workspace:
+  outpost-ssh:
+  forge-home:
+  forge-workspace:
+  forge-ssh:

@@ -1,0 +1,39 @@
+# Optional ordinary Docker deployment, independent of the local Kata compose.
+# Run with: docker compose --env-file .env -f compose/remote.yaml up -d --build
+services:
+  tailscale:
+    image: tailscale/tailscale:stable
+    hostname: outpost
+    environment:
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_USERSPACE: "false"
+      TS_AUTH_ONCE: "true"
+      TS_EXTRA_ARGS: --accept-dns=false
+    cap_add: [NET_ADMIN]
+    devices: [/dev/net/tun:/dev/net/tun]
+    volumes: [tailnet:/var/lib/tailscale]
+    restart: unless-stopped
+  outpost:
+    image: ghcr.io/axjab/outpost:${IMAGE_VERSION:-local}
+    build:
+      context: ..
+      target: outpost
+      args:
+        AGENT_UID: ${AGENT_UID:-1000}
+        AGENT_GID: ${AGENT_GID:-1000}
+    network_mode: service:tailscale
+    depends_on: [tailscale]
+    secrets: [authorized_keys]
+    volumes:
+      - home:/home/agent
+      - workspace:/workspace
+      - ssh:/var/lib/ssh
+    restart: unless-stopped
+secrets:
+  authorized_keys:
+    file: ${SSH_AUTHORIZED_KEYS:?Set SSH_AUTHORIZED_KEYS to an existing public-key file}
+volumes:
+  tailnet:
+  home:
+  workspace:
+  ssh:
