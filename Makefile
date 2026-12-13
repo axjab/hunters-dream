@@ -1,29 +1,53 @@
-# Build, test and publish the outpost and forge images. Run `make help`.
+# The main interface of this repository: build, test, run and publish the outpost and
+# forge images. Run `make help`. Recipes stay thin and call scripts in tests/ and do/.
 .DEFAULT_GOAL := help
 
 ENGINE ?= docker
 AGENT_UID ?= 1000
 AGENT_GID ?= 1000
+RUNTIME ?=
+RECREATE ?=
 
 override version := $(shell cat VERSION)
 registry := ghcr.io/axjab
 image_roles := outpost forge
-commands := help build test push
+commands := help build test push up down enter run
+# Proof of concept, kept out of $(commands) so tests/check.sh does not require it in README.
+poc_commands := wizard
+
+# Proof of concept: colour only on a terminal (GNU Make sets MAKE_TERMOUT and
+# MAKE_TERMERR) and only when NO_COLOR is unset, so piped output stays plain.
+esc := $(shell printf '\033')
+ifeq ($(NO_COLOR),)
+ifneq ($(MAKE_TERMERR),)
+red := $(esc)[1;31m
+red_off := $(esc)[0m
+endif
+ifneq ($(MAKE_TERMOUT),)
+bold := $(esc)[1m
+cyan := $(esc)[36m
+off := $(esc)[0m
+endif
+endif
 
 # Stop on a typo before any command runs.
-unknown_goals := $(filter-out $(commands) $(image_roles),$(MAKECMDGOALS))
+unknown_goals := $(filter-out $(commands) $(poc_commands) $(image_roles),$(MAKECMDGOALS))
 ifneq ($(unknown_goals),)
-$(error Unknown command or image: $(unknown_goals). Run make help)
+$(error $(red)Unknown command or image: $(unknown_goals). Run make help$(red_off))
 endif
 
 # Image names after a command select images; without any, a command uses both.
-roles := $(or $(sort $(filter $(image_roles),$(MAKECMDGOALS))),$(image_roles))
+named := $(sort $(filter $(image_roles),$(MAKECMDGOALS)))
+roles := $(or $(named),$(image_roles))
+# Shell commands take one image, forge by default.
+one_role = $(if $(word 2,$(named)),$(error make $@ takes one image),$(or $(named),forge))
 
-.PHONY: $(commands) check-version $(image_roles)
+.PHONY: $(commands) $(poc_commands) check-version $(image_roles)
 
 help:
-	@echo 'Usage: make <command> [forge|outpost]'
+	@echo '$(bold)Usage: make <command> [forge|outpost]$(off)'
 	@echo
+	@echo '$(cyan)Images$(off)'
 	@echo '  make help            Show this help (same as plain make)'
 	@echo '  make build           Build both images'
 	@echo '  make build forge     Build one image; make forge and make outpost are short forms'
@@ -33,9 +57,21 @@ help:
 	@echo '  make push            Publish both local images (release step; never builds)'
 	@echo '  make push forge      Publish only that image'
 	@echo
-	@echo 'Settings: ENGINE=docker|podman (build, push), AGENT_UID=1000 AGENT_GID=1000 (build)'
+	@echo '$(cyan)Demo (compose.yaml, Docker)$(off)'
+	@echo '  make up              Start both demo instances, building any missing image'
+	@echo '  make up forge        Start only that instance'
+	@echo '  make enter [forge]   Open a shell in a running demo instance (default forge)'
+	@echo '  make run [forge]     Open a disposable shell in an image, without keys or SSH'
+	@echo '  make down            Stop and remove the demo containers; volumes are kept'
+	@echo
+	@echo '$(cyan)Proof of concept$(off)'
+	@echo '  make wizard          Ask what to do, confirm, then run that command'
+	@echo
+	@echo 'Settings: ENGINE=docker|podman (build, push, run)'
+	@echo '          AGENT_UID=1000 AGENT_GID=1000 (build)'
+	@echo '          RUNTIME=kata (up: run the demo as microVMs)'
+	@echo '          RECREATE=1 (up: recreate containers, e.g. after changing keys)'
 	@echo 'Images:   $(registry)/<outpost|forge>:$(version), version from VERSION'
-	@echo 'Run the demo with ./do/up; see README.md.'
 
 build: check-version
 	@set -e; for role in $(roles); do \
@@ -67,9 +103,39 @@ push: check-version
 		"$(ENGINE)" push "$(registry)/$$role:$(version)"; \
 	done
 
+# The demo uses Docker Compose, so up, enter and down ignore ENGINE.
+up: check-version
+	RUNTIME='$(RUNTIME)' do/up $(if $(RECREATE),--force-recreate) $(named)
+
+enter:
+	do/enter $(one_role)
+
+run: check-version
+	ENGINE='$(ENGINE)' do/run $(one_role)
+
+down:
+	$(if $(named),$(error make down stops the whole demo; it takes no image name))
+	docker compose down
+
+# Proof of concept: an interactive menu. It never offers push, and it asks before running.
+wizard:
+	@if [ ! -t 0 ]; then echo '$(red)make wizard needs a terminal; run a make command directly.$(red_off)' >&2; exit 1; fi
+	@printf '$(bold)What do you want to do?$(off)\n  1) build  2) test  3) up  4) enter\n> '; \
+	read -r answer; \
+	case $$answer in 1) command=build;; 2) command=test;; 3) command=up;; 4) command=enter;; \
+		*) echo '$(red)No such choice.$(red_off)' >&2; exit 1;; esac; \
+	printf '$(bold)Which image?$(off)\n  1) forge  2) outpost  3) both\n> '; \
+	read -r answer; \
+	case $$answer in 1) image=forge;; 2) image=outpost;; 3) image=;; \
+		*) echo '$(red)No such choice.$(red_off)' >&2; exit 1;; esac; \
+	printf 'Run $(cyan)make %s %s$(off)? [y/N] ' "$$command" "$$image"; \
+	read -r answer; \
+	case $$answer in y|Y) ;; *) echo 'Cancelled.'; exit 0;; esac; \
+	exec $(MAKE) --no-print-directory $$command $$image
+
 # A bare image name builds it: make forge is make build forge.
 # After a command, image names only select images.
-ifeq ($(filter $(commands),$(MAKECMDGOALS)),)
+ifeq ($(filter $(commands) $(poc_commands),$(MAKECMDGOALS)),)
 $(image_roles): build
 endif
 $(image_roles):
@@ -77,4 +143,4 @@ $(image_roles):
 
 check-version:
 	@printf '%s\n' "$(version)" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([.-][a-zA-Z0-9.-]+)?$$' \
-		|| { echo 'Invalid VERSION' >&2; exit 1; }
+		|| { echo '$(red)Invalid VERSION$(red_off)' >&2; exit 1; }
