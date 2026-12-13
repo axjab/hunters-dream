@@ -1,9 +1,9 @@
 # Test and demo instances of both images. For daily-use VMs, see compose/vms.yaml.
 #
-#   ./do/up            start both (builds missing images)
-#   ./do/enter forge   open a shell
+#   make up            start both (builds missing images)
+#   make enter forge   open a shell
 #
-# Ordinary Docker by default; RUNTIME=kata ./do/up tries them as microVMs.
+# Ordinary Docker by default; make up RUNTIME=kata tries them as microVMs.
 
 name: hunters-dream-demo
 

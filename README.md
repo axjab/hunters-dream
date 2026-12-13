@@ -17,8 +17,9 @@ packages to the image or its APT metapackages.
 
 ## Everyday commands
 
-Use Make to build, test and publish images, and the `do/` scripts to run them.
-Make commands act on both images unless you name one after the command.
+Make is the interface to this repository: every everyday task is a Make command.
+Commands act on both images unless you name one after the command. The `do/` and
+`tests/` scripts are what Make runs; use the Make commands.
 
 | Command | What it does |
 | --- | --- |
@@ -27,9 +28,10 @@ Make commands act on both images unless you name one after the command.
 | `make forge` or `make outpost` | Short for `make build forge` or `make build outpost` |
 | `make test [forge\|outpost]` | Run all tests; image tests need Docker |
 | `make push [forge\|outpost]` | Publish locally built images (an explicit release step) |
-| `./do/up [service]` | Start the demo, building any missing image |
-| `./do/enter [outpost\|forge]` | Open a shell in a demo instance (default `forge`) |
-| `./do/run [outpost\|forge]` | Open a disposable shell, without keys or SSH |
+| `make up [forge\|outpost]` | Start the demo, building any missing image |
+| `make enter [forge\|outpost]` | Open a shell in a demo instance (default `forge`) |
+| `make run [forge\|outpost]` | Open a disposable shell, without keys or SSH (default `forge`) |
+| `make down` | Stop and remove the demo containers; volumes are kept |
 
 Prerequisites: Linux amd64, GNU Make, Docker Engine with Compose v2, outbound access to
 package registries, and an SSH key pair. The APT bootstrap supports Debian Trixie
@@ -41,10 +43,10 @@ amd64 only.
 # On the PR branch; master is owned by the repository owner.
 git switch simplify/admin-dev
 make build
-./do/up
+make up
 ssh -p 2201 agent@127.0.0.1   # outpost
 ssh -p 2202 agent@127.0.0.1   # forge
-docker compose down           # stop; add -v to also discard the demo's data
+make down                     # stop; `docker compose down -v` also discards the demo's data
 ```
 
 The demo (`compose.yaml`) uses ordinary Docker, named volumes and loopback ports.
@@ -56,9 +58,9 @@ HTTP is published as outpost `38080 -> 8080` and forge `48080 -> 8080`. Your
 application must listen on `0.0.0.0:8080` inside the guest. No HTTP server is
 started by the image.
 
-`./do/up` does not rebuild an existing image. Run `make build` after a change,
-then `./do/up`. Set `RUNTIME=kata` to run the demo as microVMs.
-`make build ENGINE=podman` uses Podman to build; `./do/up` uses Docker.
+`make up` does not rebuild an existing image. Run `make build` after a change,
+then `make up`. `make up RUNTIME=kata` runs the demo as microVMs.
+`make build ENGINE=podman` uses Podman to build; `make up` uses Docker.
 
 ## Daily-use VMs
 
@@ -84,7 +86,7 @@ after recreation. A populated home must be owned by the agent's UID and GID
 ## Optional admin login
 
 To do maintenance over SSH, add `SSH_ADMIN_AUTHORIZED_KEYS=/absolute/path/to/admin.pub`
-to `.env` (demo only) and run `./do/up --force-recreate`. Use a separate SSH key whose
+to `.env` (demo only) and run `make up RECREATE=1`. Use a separate SSH key whose
 private part stays with you. Keep `SSH_AUTHORIZED_KEYS` for the regular
 `agent` login.
 
@@ -96,7 +98,7 @@ sudo -i
 `admin` has full sudo inside the guest without a password prompt. Its home is
 `/home/admin` in the container and is separate from the persistent agent home.
 The login is disabled when the admin key file is unset or empty. To disable it
-again, remove the setting and recreate the instance with `./do/up --force-recreate`.
+again, remove the setting and recreate the instance with `make up RECREATE=1`.
 For `docker run`, mount the public key at `/run/secrets/admin_authorized_keys`.
 The remote Outpost Compose file uses the same setting. Apply key changes by
 recreating its services with `up -d --build --force-recreate`.

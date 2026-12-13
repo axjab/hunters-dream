@@ -87,3 +87,20 @@ added key and three changed values) were checked by inspection only.
 
 Pending on a Docker host: a real build, the image smoke tests, starting the
 demo and VMs with the new memory limit, and a registry push by the owner.
+
+## Make as the main interface
+
+`make test` passed here; Docker is not installed, so it skipped the image build
+and smoke tests. With stub `docker` commands, verified:
+
+- `make up`, `make up forge`, and `make up forge RECREATE=1 RUNTIME=kata` call
+  `docker compose up -d` with the expected services, `--force-recreate` and runtime;
+- `make enter` and `make run` default to Forge and accept `outpost`; naming
+  both images fails before anything runs;
+- `make run ENGINE=podman` passes the engine to `do/run`;
+- `make down` runs `docker compose down` without `-v`; `make down forge` fails;
+- `tests/check.sh` fails when a Make command is missing from `make help`.
+
+The CI workflow now runs `make test` as one step; its YAML was checked by
+inspection only. Pending on a Docker host: the demo commands against real
+containers.
