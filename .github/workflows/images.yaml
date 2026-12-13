@@ -1,0 +1,19 @@
+name: Image acceptance
+on:
+  pull_request:
+  push:
+    branches: [simplify/admin-dev]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      # The same command people and agents run: shell checks, home tests, then
+      # build both images and test startup, SSH and persistence.
+      - name: make test
+        run: make test
+# No publishing or master writes. Kata and Tailnet checks run on the target host.

@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+set -euo pipefail
+# Require an SSH protocol exchange, not merely a listening TCP socket.
+exec timeout 4 ssh-keyscan -T 2 -t ed25519 127.0.0.1 >/dev/null 2>&1

@@ -1,1 +1,6 @@
-.home/
+/.env
+/.home/
+/state/
+/authorized_keys
+*.log
+/compose/authorized_keys

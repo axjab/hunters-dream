@@ -1,1 +1,6 @@
-docker run --rm -it --hostname outpost ghcr.io/axjab/outpost
+#!/usr/bin/env bash
+# Disposable local shell; persistent environments use Compose.
+set -euo pipefail
+ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+case ${1:-forge} in outpost|forge) role=${1:-forge};; *) echo 'Usage: do/run [outpost|forge]' >&2; exit 2;; esac
+exec "${ENGINE:-docker}" run --rm -it "ghcr.io/axjab/$role:$(< "$ROOT/VERSION")" bash --login
