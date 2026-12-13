@@ -79,6 +79,11 @@ for role in outpost forge; do
         test "$(command -v claude)" = /usr/local/bin/claude
         test "$(command -v opencode)" = /usr/local/bin/opencode
         claude --version; opencode --version
+        if [ "$IMAGE_ROLE" = forge ]; then
+            test "$(command -v codex)" = /usr/local/bin/codex
+            codex --version
+            grep -q "^codex-cli " /usr/share/environments/agents.txt
+        fi
         locale -a | grep -qi en_CA.utf8
         test "$(stat -c %a /tmp)" = 1777
         getent hosts deb.debian.org
@@ -129,6 +134,9 @@ for role in outpost forge; do
         test "$(cat /workspace/persistence-test)" = workspace
         test "$(test-local-tool)" = local-tool
         claude --version; opencode --version
+        if [ "$IMAGE_ROLE" = forge ]; then
+            codex --version
+        fi
     '
     printf '%s: SSH, DNS/HTTPS, locale, mounted tools, distinct identity, recreation and shutdown passed.\n' "$role"
 done

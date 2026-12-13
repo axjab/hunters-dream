@@ -50,3 +50,15 @@ SSH and passwordless guest sudo for `admin` on both images, rejection of the
 other account's key, sudo denial for `agent`, and admin login denial after
 recreating the guest without the admin key. Both Compose files parsed locally.
 Guest sudo under Kata still needs a target-host test.
+
+## Codex in Forge
+
+`tests/check.sh` and `tests/test-runtime.sh` passed locally. Installing the
+pinned npm package into a temporary system-style prefix returned
+`codex-cli 0.177.4`; the native binary's recorded SHA-256 verified, and
+`codex sandbox -- /bin/true` passed on the local Linux host.
+
+Docker is unavailable here. The image smoke test now checks Codex in Forge as
+`agent` with a mounted home, including after container recreation. A Forge
+build and smoke run in Docker, plus a Codex sandbox test in the target Kata
+guest, are still pending.

@@ -64,6 +64,16 @@ RUN apt-get --error-on=any update \
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' core-dev)" ge 0.1.0 \
     && rm -rf /var/lib/apt/lists/* \
     && command -v hx && command -v gh && command -v glab
+# Override the per-user npm prefix; keep the package available with a mounted home.
+RUN codex_home="$(mktemp -d /run/codex-build.XXXXXX)" \
+    && npm install --global --prefix /usr/local --cache "$codex_home/npm-cache" \
+        --ignore-scripts --no-audit --no-fund @openai/codex@0.177.4 \
+    && chown agent:agent "$codex_home" \
+    && runuser -u agent -- env HOME="$codex_home" /usr/local/bin/codex --version \
+        >> /usr/share/environments/agents.txt \
+    && codex_binary="$(find /usr/local/lib/node_modules/@openai/codex -path '*/vendor/*/bin/codex' -type f)" \
+    && sha256sum "$codex_binary" >> /usr/share/environments/agents.txt \
+    && rm -rf -- "$codex_home"
 
 # A plain docker build produces the lighter remote image.
 FROM outpost AS default

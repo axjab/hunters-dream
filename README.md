@@ -5,7 +5,7 @@ Two Debian 13 amd64 environments, built from one shared runtime:
 | Image | Purpose | Packages |
 | --- | --- | --- |
 | `ghcr.io/axjab/outpost` | Remote administration | `core`, a small editor, Claude Code and OpenCode |
-| `ghcr.io/axjab/forge` | Local development | Everything above, `core-dev`, Node.js and npm |
+| `ghcr.io/axjab/forge` | Local development | Everything above, `core-dev`, Node.js, npm and Codex |
 
 There is no published common/base image. `VERSION` controls both release tags.
 SSH starts automatically. Sessions use **agent**, **/home/agent**, and **Bash**.
@@ -118,7 +118,8 @@ between instances. AI binaries live in `/usr/local/bin`, so a home mount cannot
 hide them. The build records their versions and hashes in
 `/usr/share/environments/agents.txt`. Rebuild to update the baked binaries.
 The upstream installers currently select Claude's stable channel and OpenCode's
-current release; these are recorded builds, not bit-for-bit reproducible builds.
+current release. Forge installs Codex from a version pinned in `Dockerfile`.
+These are recorded builds, not bit-for-bit reproducible builds.
 
 npm user installs use `~/.local`; `npm install -g <package>` needs no sudo.
 Forge includes Helix (`hx`); outpost includes `vi`. `en_CA.UTF-8` and `en_US.UTF-8`
