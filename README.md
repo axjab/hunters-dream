@@ -17,17 +17,21 @@ packages to the image or its APT metapackages.
 
 ## Everyday commands
 
-The `do/` scripts are the main interface to this repository.
+Use Make to build, test and publish images, and the `do/` scripts to run them.
+Make commands act on both images unless you name one after the command.
 
 | Command | What it does |
 | --- | --- |
-| `./do/build [outpost\|forge\|all]` | Build the versioned images |
+| `make` or `make help` | List the Make commands |
+| `make build [forge\|outpost]` | Build the versioned images |
+| `make forge` or `make outpost` | Short for `make build forge` or `make build outpost` |
+| `make test [forge\|outpost]` | Run all tests; image tests need Docker |
+| `make push [forge\|outpost]` | Publish locally built images (an explicit release step) |
 | `./do/up [service]` | Start the demo, building any missing image |
 | `./do/enter [outpost\|forge]` | Open a shell in a demo instance (default `forge`) |
 | `./do/run [outpost\|forge]` | Open a disposable shell, without keys or SSH |
-| `./do/push` | Publish both images (an explicit release step) |
 
-Prerequisites: Linux amd64, Docker Engine with Compose v2, outbound access to
+Prerequisites: Linux amd64, GNU Make, Docker Engine with Compose v2, outbound access to
 package registries, and an SSH key pair. The APT bootstrap supports Debian Trixie
 amd64 only.
 
@@ -36,7 +40,7 @@ amd64 only.
 ```sh
 # On the PR branch; master is owned by the repository owner.
 git switch simplify/admin-dev
-./do/build
+make build
 ./do/up
 ssh -p 2201 agent@127.0.0.1   # outpost
 ssh -p 2202 agent@127.0.0.1   # forge
@@ -52,9 +56,9 @@ HTTP is published as outpost `38080 -> 8080` and forge `48080 -> 8080`. Your
 application must listen on `0.0.0.0:8080` inside the guest. No HTTP server is
 started by the image.
 
-`./do/up` does not rebuild an existing image. Run `./do/build` after a change,
+`./do/up` does not rebuild an existing image. Run `make build` after a change,
 then `./do/up`. Set `RUNTIME=kata` to run the demo as microVMs.
-`ENGINE=podman ./do/build` uses Podman for builds only.
+`make build ENGINE=podman` uses Podman to build; `./do/up` uses Docker.
 
 ## Daily-use VMs
 
@@ -62,17 +66,20 @@ then `./do/up`. Set `RUNTIME=kata` to run the demo as microVMs.
 `kata` runtime, with homes bound from `/home/workshop` and `/home/vlab`.
 
 ```sh
-./do/build forge
+make forge
 sudo mkdir -p /home/workshop /home/vlab
 cp ~/.ssh/id_ed25519.pub compose/authorized_keys
-docker compose -f compose/vms.yaml up -d
+IMAGE_VERSION="$(cat VERSION)" docker compose -f compose/vms.yaml up -d
 ssh agent@"$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' workshop)"
 ```
+
+Set `IMAGE_VERSION` on subsequent Compose commands to keep using the selected
+release; without it the VM configuration defaults to `0.3.0`.
 
 SSH uses the guest's bridge IP, which works from the Docker host and can change
 after recreation. A populated home must be owned by the agent's UID and GID
 (default `1000:1000`). For other numbers, build with
-`AGENT_UID=<uid> AGENT_GID=<gid> ./do/build forge`.
+`make forge AGENT_UID=<uid> AGENT_GID=<gid>`.
 
 ## Optional admin login
 
@@ -105,7 +112,8 @@ routing or VPN policy failures. Direct DNS also bypasses Docker service-name
 resolution. This choice belongs in the Kata deployment, not in the image.
 
 `cpus` is a workload CPU quota, not a guaranteed guest vCPU count.
-`mem_limit` limits container memory; allow extra host memory for Kata.
+`mem_limit` limits container memory: 4 GiB for each Forge instance and 2 GiB
+for Outpost. Allow extra host memory for Kata.
 Adjust each service independently. Apply changes with the same `up` command.
 
 ## Persistent state and bind mounts
@@ -166,13 +174,13 @@ Recreate both services together when replacing the sidecar/network namespace.
 ## Validate before replacing an existing environment
 
 ```sh
-./tests/check.sh
-./tests/test-runtime.sh
-./do/build
-./tests/smoke-images.sh
+make test            # shell checks, home tests, then build and smoke-test both images
 # On a host with Kata installed:
 TEST_RUNTIME=kata ./tests/smoke-images.sh
 ```
+
+`make test forge` smoke-tests only Forge. Without Docker, `make test` runs the
+shell checks and home tests and says that it skipped the image tests.
 
 The smoke suite creates disposable key pairs, containers and volumes. It tests
 real public-key SSH, quiet remote commands, IP display, locale, DNS/HTTPS,
@@ -192,12 +200,14 @@ See [validation status](docs/VALIDATION.md).
 3. If preserving an existing SSH identity, copy its host key files to the new
    instance's SSH state volume with root ownership and private-key mode `0600`.
    Otherwise verify the new fingerprint before replacing your known-host entry.
-4. Test SSH, both AI tools, persistent files and networking; recreate the
+4. Test SSH, the AI tools, persistent files and networking; recreate the
    candidate and test again. Switch one environment at a time.
 5. Roll back by stopping the candidate and starting the retained old image with
    its untouched original mounts. Never run `docker compose down -v` against
    state you need to keep.
 
-After approval, only the owner merges master. `./do/push` explicitly publishes
-both versioned local images; builds and CI do not publish. Repository renaming
-is intentionally separate from this image simplification.
+After approval, only the owner merges master. Log in to `ghcr.io` with write
+access before publishing. `make push forge` publishes only Forge;
+`make push` publishes both versioned local images. Push never builds, and it
+publishes nothing unless every selected image exists locally. Builds, tests and
+CI do not publish.

@@ -62,3 +62,28 @@ Docker is unavailable here. The image smoke test now checks Codex in Forge as
 `agent` with a mounted home, including after container recreation. A Forge
 build and smoke run in Docker, plus a Codex sandbox test in the target Kata
 guest, are still pending.
+
+## Make commands and Forge memory for 0.4.0
+
+`make test` passed here: it ran the static checks and home-initialization tests
+and reported that it skipped the image build and smoke tests because Docker is
+not installed. With a stub image engine, verified:
+
+- `make` and `make help` only print usage;
+- `make build` builds both images; `make build forge`, `make forge` and
+  `make outpost` build one;
+- `make push` and `make push forge` publish without building, and a missing
+  local tag blocks all publishing;
+- with a stub `docker` command, `make test forge ENGINE=podman` built only
+  Forge, with Docker, and the smoke test started only the Forge container (the
+  stub cannot run it, so that run failed as expected);
+- the demo's missing-image build path in `do/up`;
+- `tests/smoke-images.sh` rejects an unknown image name.
+- a typo such as `make build nope` fails before anything is built.
+
+Forge's `mem_limit` is now 4g in the demo and both daily-use VMs; outpost stays
+at 2g. No YAML parser was available here, so the Compose and CI edits (one
+added key and three changed values) were checked by inspection only.
+
+Pending on a Docker host: a real build, the image smoke tests, starting the
+demo and VMs with the new memory limit, and a registry push by the owner.

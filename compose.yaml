@@ -9,7 +9,7 @@ name: hunters-dream-demo
 
 x-common: &common
   runtime: ${RUNTIME:-runc}
-  pull_policy: never    # Run exactly what do/build produced.
+  pull_policy: never    # Run exactly what make built.
   stdin_open: true
   tty: true
   secrets: [authorized_keys, admin_authorized_keys]
@@ -35,6 +35,7 @@ services:
     <<: *common
     image: ghcr.io/axjab/forge:${IMAGE_VERSION:-local}
     hostname: forge
+    mem_limit: 4g   # AI tools and builds need more than outpost's 2g.
     networks: [forge]
     ports:
       - 127.0.0.1:2202:22      # SSH

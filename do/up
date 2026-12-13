@@ -21,7 +21,7 @@ create_missing_images() {
     local role
     for role in outpost forge; do
         if ! docker image inspect "ghcr.io/axjab/$role:$IMAGE_VERSION" >/dev/null 2>&1; then
-            ENGINE=docker "$ROOT/do/build" "$role"
+            make -C "$ROOT" ENGINE=docker build "$role"
         fi
     done
 }

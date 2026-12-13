@@ -1,7 +1,18 @@
 #!/usr/bin/env bash
 # Exercise built images on ordinary Docker. Set TEST_RUNTIME=kata for a capable host.
+# Usage: tests/smoke-images.sh [outpost|forge]... (default: both)
 set -euo pipefail
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+roles=("$@")
+if (( ${#roles[@]} == 0 )); then
+    roles=(outpost forge)
+fi
+for role in "${roles[@]}"; do
+    if [[ $role != outpost && $role != forge ]]; then
+        echo "Unknown image '$role'. Usage: tests/smoke-images.sh [outpost|forge]..." >&2
+        exit 2
+    fi
+done
 version=$(< "$ROOT/VERSION")
 work=$(mktemp -d)
 prefix="image-test-$$"
@@ -64,7 +75,7 @@ expect_key_rejected() {
     fi
     [[ $message == *'Permission denied (publickey)'* ]] || { echo "$message" >&2; return 1; }
 }
-for role in outpost forge; do
+for role in "${roles[@]}"; do
     image="ghcr.io/axjab/$role:$version"
     name="$prefix-$role"
     home="$name-home"; keys="$name-ssh"; workspace="$name-workspace"

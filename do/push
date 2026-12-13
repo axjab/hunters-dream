@@ -1,9 +1,0 @@
-#!/usr/bin/env bash
-# Explicit release operation; never called by builds, tests, or startup.
-set -euo pipefail
-ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-version=$(< "$ROOT/VERSION")
-[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][a-zA-Z0-9.-]+)?$ ]] || exit 1
-engine=${ENGINE:-docker}
-for role in outpost forge; do "$engine" image inspect "ghcr.io/axjab/$role:$version" >/dev/null; done
-for role in outpost forge; do "$engine" push "ghcr.io/axjab/$role:$version"; done

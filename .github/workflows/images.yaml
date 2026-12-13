@@ -15,7 +15,7 @@ jobs:
       - name: Shell checks
         run: tests/check.sh && tests/test-runtime.sh
       - name: Build both images
-        run: do/build
+        run: make build
       - name: Test startup, SSH and persistence
         run: tests/smoke-images.sh
 # No publishing or master writes. Kata and Tailnet checks run on the target host.

@@ -5,14 +5,14 @@
 #
 # TODO: next time: evaluate Podman + krun.
 #
-# Build the image first:            ./do/build forge
+# Build the image first:            make forge
 # Put your SSH public key in:       compose/authorized_keys
 # Apply configuration changes with: docker compose -f compose/vms.yaml up -d
 
 name: vms   # Keeps volume names stable wherever this file is run from.
 
 x-common: &common
-  image: ghcr.io/axjab/forge:0.3.0   # Built locally, not published.
+  image: ghcr.io/axjab/forge:${IMAGE_VERSION:-0.3.0}
   runtime: kata               # Requires the host's "kata" runtime to be configured.
   dns: [1.1.1.1, 9.9.9.9]     # DNS resolvers
   stdin_open: true
@@ -65,7 +65,7 @@ services:
 
     # Container memory limit.
     # Allow additional host memory for the guest OS and virtualization overhead.
-    mem_limit: 2g
+    mem_limit: 4g
 
   vlab:
     <<: *common
@@ -90,4 +90,4 @@ services:
 
     # Container memory limit.
     # Allow additional host memory for the guest OS and virtualization overhead.
-    mem_limit: 2g
+    mem_limit: 4g
